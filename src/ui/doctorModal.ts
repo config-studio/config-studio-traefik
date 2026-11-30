@@ -2,15 +2,19 @@ import { executeRemoteDoctorSsh, queryTraefikApi, RemoteSshStatus, runLocalAudit
 import { TraefikWorkspaceIndexer } from '../indexer';
 
 export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?: () => void) {
-  const existing = document.getElementById('cs-traefik-doctor-overlay');
-  if (existing) existing.remove();
-
-  const overlay = document.createElement('div');
-  overlay.id = 'cs-traefik-doctor-overlay';
-  overlay.className = 'cs-traefik-overlay';
-
-  const modal = document.createElement('div');
-  modal.className = 'cs-traefik-modal cs-traefik-modal-xl';
+  const cs = (window as any).ConfigStudio;
+  const modalCtrl = cs.ui.renderModal({
+    id: 'cs-traefik-doctor-overlay',
+    title: 'Traefik Doctor & Diagnostics',
+    subtitle: 'Локальный аудит целостности конфигурации и сверка с Traefik REST API',
+    size: 'xl',
+    height: 'full',
+    allowMaximize: true,
+    showFooter: true,
+    footerJustify: 'end',
+  });
+  const modal = modalCtrl.bodyEl;
+  modal.className = 'flex-1 flex flex-col min-h-0';
 
   const defaultApiUrl = localStorage.getItem('cs_traefik_api_url') || 'http://localhost:8080';
   let report: TraefikDoctorReport = runLocalAudit(indexer.getIndex());
@@ -38,35 +42,17 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
       overallBadgeText = 'WARNING: Обнаружены предупреждения';
     }
 
-    modal.innerHTML = `
-      <div class="cs-traefik-header">
-        <div class="cs-traefik-header-left">
-          <div class="cs-traefik-icon-badge" style="background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.35); color: #10b981;">
-            <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
-            </svg>
-          </div>
-          <div>
-            <h2 class="cs-traefik-title">Traefik Doctor & Diagnostics</h2>
-            <div class="cs-traefik-subtitle">Локальный аудит целостности конфигурации и сверка с Traefik REST API</div>
-          </div>
-        </div>
-        <div class="cs-traefik-header-actions">
-          <span class="cs-doctor-badge ${overallBadgeClass}">${overallBadgeText}</span>
-          <button id="cs-doctor-rescan-btn" class="cs-traefik-btn cs-traefik-btn-secondary" title="Обновить аудит">
-            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-            </svg>
-            Пересканировать
-          </button>
-          <button id="cs-doctor-close-btn" class="cs-traefik-btn-icon" title="Закрыть">
-            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-            </svg>
-          </button>
-        </div>
-      </div>
+    modalCtrl.headerActionsEl.innerHTML = `
+      <span class="cs-doctor-badge ${overallBadgeClass}">${overallBadgeText}</span>
+      <button id="cs-doctor-rescan-btn" class="cs-traefik-btn cs-traefik-btn-secondary" title="Обновить аудит">
+        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+        </svg>
+        Пересканировать
+      </button>
+    `;
 
+    modal.innerHTML = `
       <!-- Metrics Row -->
       <div class="cs-doctor-metrics-grid">
         <div class="cs-doctor-metric-card">
@@ -342,9 +328,10 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
           }
         </div>
       </div>
+    `;
 
-      <!-- Footer Actions -->
-      <div class="cs-traefik-footer">
+    modalCtrl.footerEl.innerHTML = `
+      <div class="flex justify-end gap-2 w-full">
         <button id="cs-doctor-matrix-btn" class="cs-traefik-btn cs-traefik-btn-secondary">
           <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/>
@@ -369,13 +356,9 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
   function bindEvents() {
     const cs = (window as any).ConfigStudio;
 
-    const close = () => {
-      document.removeEventListener('keydown', handleKey);
-      overlay.remove();
-    };
+    const close = () => modalCtrl.close();
 
-    modal.querySelector('#cs-doctor-close-btn')?.addEventListener('click', close);
-    modal.querySelector('#cs-doctor-footer-close-btn')?.addEventListener('click', close);
+    modalCtrl.footerEl.querySelector('#cs-doctor-footer-close-btn')?.addEventListener('click', close);
 
     // Diagnostic Mode Tabs (API vs Remote SSH Exec)
     modal.querySelector('#cs-diag-tab-api')?.addEventListener('click', () => {
@@ -423,7 +406,7 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
     });
 
     // Rescan button
-    modal.querySelector('#cs-doctor-rescan-btn')?.addEventListener('click', async () => {
+    modalCtrl.headerActionsEl.querySelector('#cs-doctor-rescan-btn')?.addEventListener('click', async () => {
       await indexer.scanWorkspace();
       report = runLocalAudit(indexer.getIndex());
       render();
@@ -457,13 +440,13 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
     });
 
     // Matrix button
-    modal.querySelector('#cs-doctor-matrix-btn')?.addEventListener('click', () => {
+    modalCtrl.footerEl.querySelector('#cs-doctor-matrix-btn')?.addEventListener('click', () => {
       close();
       if (onOpenMatrix) onOpenMatrix();
     });
 
     // Open Dashboard button
-    modal.querySelector('#cs-doctor-dashboard-btn')?.addEventListener('click', () => {
+    modalCtrl.footerEl.querySelector('#cs-doctor-dashboard-btn')?.addEventListener('click', () => {
       const input = modal.querySelector('#cs-doctor-api-url') as HTMLInputElement;
       const url = (input?.value.trim() || defaultApiUrl).replace(/\/+$/, '');
       const dashboardUrl = `${url}/dashboard/`;
@@ -472,7 +455,7 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
 
     // Jump buttons
     const jumpBtns = modal.querySelectorAll('[data-jump-file]');
-    jumpBtns.forEach((btn) => {
+    jumpBtns.forEach((btn: Element) => {
       btn.addEventListener('click', () => {
         const filePath = btn.getAttribute('data-jump-file');
         const line = Number(btn.getAttribute('data-jump-line')) || 1;
@@ -483,25 +466,6 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
       });
     });
   }
-
-  function close() {
-    document.removeEventListener('keydown', handleKey);
-    overlay.remove();
-  }
-
-  function handleKey(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      close();
-    }
-  }
-
-  document.addEventListener('keydown', handleKey);
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) close();
-  });
-
-  overlay.appendChild(modal);
-  document.body.appendChild(overlay);
 
   render();
 }

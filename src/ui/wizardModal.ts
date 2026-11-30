@@ -7,15 +7,27 @@ export function openWizardModal(
   onCreated?: (filePath: string) => void,
   initialMode: 'service' | 'blueprint' = 'service'
 ) {
-  const existing = document.getElementById('cs-traefik-wizard-overlay');
-  if (existing) existing.remove();
+  const cs = (window as any).ConfigStudio;
+  const uiControllers: Array<{ destroy?: () => void }> = [];
+  const cleanupControllers = () => {
+    while (uiControllers.length > 0) uiControllers.pop()?.destroy?.();
+  };
 
-  const overlay = document.createElement('div');
-  overlay.id = 'cs-traefik-wizard-overlay';
-  overlay.className = 'cs-traefik-overlay';
+  const modalCtrl = cs.ui.renderModal({
+    id: 'cs-traefik-wizard-overlay',
+    title: 'Мастер Traefik Dynamic & Blueprints',
+    subtitle: 'Конструктор сервисов (ser-*.yml) и рецепты готовых правил (mw-*.yml)',
+    size: 'xl',
+    height: 'full',
+    allowMaximize: true,
+    scrollable: false,
+    showFooter: true,
+    footerJustify: 'end',
+    onClose: cleanupControllers,
+  });
 
-  const modal = document.createElement('div');
-  modal.className = 'cs-traefik-modal cs-traefik-modal-lg';
+  const modal = modalCtrl.bodyEl;
+  modal.className = 'flex-1 flex flex-col min-h-0 overflow-hidden';
 
   const index = indexer.getIndex();
   const availableMiddlewares = index ? Array.from(index.middlewares.values()) : [];
@@ -38,7 +50,6 @@ export function openWizardModal(
   // Blueprint form state
   let selectedBlueprintType: MiddlewareRecipeType = 'security-headers';
   const blueprintParams: Record<string, any> = {};
-  // Initialize default params for the first blueprint
   const initialBp = MIDDLEWARE_BLUEPRINTS[0];
   initialBp.fields.forEach((f) => {
     blueprintParams[f.key] = f.defaultValue;
@@ -46,28 +57,11 @@ export function openWizardModal(
   let blueprintName = initialBp.defaultName;
 
   function renderModal() {
-    modal.innerHTML = `
-      <div class="cs-traefik-header">
-        <div class="cs-traefik-header-left">
-          <div class="cs-traefik-icon-badge">
-            <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
-            </svg>
-          </div>
-          <div>
-            <h2 class="cs-traefik-title">Мастер Traefik Dynamic & Blueprints</h2>
-            <div class="cs-traefik-subtitle">Конструктор сервисов (ser-*.yml) и рецепты готовых правил (mw-*.yml)</div>
-          </div>
-        </div>
-        <button id="cs-wizard-close-btn" class="cs-traefik-btn-icon" title="Закрыть">
-          <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
+    cleanupControllers();
 
+    modal.innerHTML = `
       <!-- Mode Switcher Tabs -->
-      <div class="cs-wizard-tabs-bar">
+      <div class="cs-wizard-tabs-bar shrink-0">
         <button id="cs-mode-btn-service" class="cs-wizard-tab-btn ${currentMode === 'service' ? 'active' : ''}">
           <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/>
@@ -82,7 +76,7 @@ export function openWizardModal(
         </button>
       </div>
 
-      <div class="cs-wizard-body">
+      <div class="cs-wizard-body flex-1 min-h-0">
         <!-- Left Column: Form -->
         <div class="cs-wizard-form" id="cs-wizard-form-container">
           ${currentMode === 'service' ? renderServiceForm() : renderBlueprintForm()}
@@ -99,8 +93,10 @@ export function openWizardModal(
           <pre class="cs-preview-code"><code id="cs-wizard-preview-code"></code></pre>
         </div>
       </div>
+    `;
 
-      <div class="cs-traefik-footer">
+    modalCtrl.footerEl.innerHTML = `
+      <div class="flex justify-end gap-2 w-full">
         <button id="cs-wizard-cancel-btn" class="cs-traefik-btn cs-traefik-btn-secondary">Отмена</button>
         <button id="cs-wizard-submit-btn" class="cs-traefik-btn cs-traefik-btn-primary">
           <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -147,11 +143,7 @@ export function openWizardModal(
       <div class="cs-form-row">
         <div class="cs-form-group cs-col-6">
           <label class="cs-form-label">EntryPoint</label>
-          <select id="cs-wizard-entrypoint" class="cs-form-select">
-            <option value="websecure" ${serviceState.entryPoint === 'websecure' ? 'selected' : ''}>websecure (443 / HTTPS)</option>
-            <option value="web" ${serviceState.entryPoint === 'web' ? 'selected' : ''}>web (80 / HTTP)</option>
-            <option value="traefik" ${serviceState.entryPoint === 'traefik' ? 'selected' : ''}>traefik (Dashboard)</option>
-          </select>
+          <div id="cs-wizard-entrypoint-host"></div>
         </div>
         <div class="cs-form-group cs-col-6">
           <label class="cs-form-label">Каталог правил</label>
@@ -162,11 +154,7 @@ export function openWizardModal(
       </div>
 
       <div class="cs-form-group cs-tls-box">
-        <label class="cs-checkbox-label">
-          <input type="checkbox" id="cs-wizard-tls" ${serviceState.enableTls ? 'checked' : ''} />
-          <span class="cs-checkbox-custom"></span>
-          <span class="cs-checkbox-text">Включить автоматический TLS сертификат</span>
-        </label>
+        <div id="cs-wizard-tls-host"></div>
         <div id="cs-wizard-tls-fields" style="${serviceState.enableTls ? '' : 'display:none;'}margin-top:8px;">
           <label class="cs-form-label-sub">CertResolver</label>
           <input type="text" id="cs-wizard-cert-resolver" class="cs-form-input" value="${escapeHtml(
@@ -187,15 +175,13 @@ export function openWizardModal(
               ? availableMiddlewares
                   .map(
                     (mw) => `
-              <label class="cs-mw-checkbox-card ${serviceState.middlewares.includes(mw.id) ? 'selected' : ''}">
-                <input type="checkbox" class="cs-mw-checkbox" value="${escapeHtml(mw.id)}" ${
-                      serviceState.middlewares.includes(mw.id) ? 'checked' : ''
-                    } />
+              <div class="cs-mw-checkbox-card ${serviceState.middlewares.includes(mw.id) ? 'selected' : ''}" data-mw-card="${escapeHtml(mw.id)}">
+                <div class="cs-mw-check-host" data-mw-id="${escapeHtml(mw.id)}"></div>
                 <div class="cs-mw-info">
                   <div class="cs-mw-name">${escapeHtml(mw.id)}</div>
                   <div class="cs-mw-type">${escapeHtml(mw.summary || mw.type)}</div>
                 </div>
-              </label>
+              </div>
             `
                   )
                   .join('')
@@ -241,11 +227,7 @@ export function openWizardModal(
             if (f.type === 'boolean') {
               return `
                 <div class="cs-form-group">
-                  <label class="cs-checkbox-label">
-                    <input type="checkbox" class="cs-bp-field" data-field-key="${f.key}" ${val ? 'checked' : ''} />
-                    <span class="cs-checkbox-custom"></span>
-                    <span class="cs-checkbox-text">${escapeHtml(f.label)}</span>
-                  </label>
+                  <div class="cs-bp-checkbox-host" data-field-key="${f.key}" data-field-label="${escapeHtml(f.label)}"></div>
                   ${f.hint ? `<div class="cs-form-hint">${escapeHtml(f.hint)}</div>` : ''}
                 </div>
               `;
@@ -295,17 +277,9 @@ export function openWizardModal(
   }
 
   function bindEvents() {
-    const close = () => {
-      document.removeEventListener('keydown', handleKey);
-      overlay.remove();
-    };
+    const close = () => modalCtrl.close();
 
-    modal.querySelector('#cs-wizard-close-btn')?.addEventListener('click', close);
-    modal.querySelector('#cs-wizard-cancel-btn')?.addEventListener('click', close);
-
-    overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) close();
-    });
+    modalCtrl.footerEl.querySelector('#cs-wizard-cancel-btn')?.addEventListener('click', close);
 
     // Tab buttons
     modal.querySelector('#cs-mode-btn-service')?.addEventListener('click', () => {
@@ -323,7 +297,6 @@ export function openWizardModal(
     });
 
     if (currentMode === 'service') {
-      // Service form inputs
       const nameInput = modal.querySelector('#cs-wizard-name') as HTMLInputElement;
       nameInput?.addEventListener('input', () => {
         serviceState.name = nameInput.value.trim().toLowerCase().replace(/[^a-z0-9\-]/g, '-');
@@ -342,11 +315,24 @@ export function openWizardModal(
         updatePreview();
       });
 
-      const epSelect = modal.querySelector('#cs-wizard-entrypoint') as HTMLSelectElement;
-      epSelect?.addEventListener('change', () => {
-        serviceState.entryPoint = epSelect.value;
-        updatePreview();
-      });
+      const epHost = modal.querySelector('#cs-wizard-entrypoint-host') as HTMLElement | null;
+      if (epHost) {
+        uiControllers.push(
+          cs.ui.renderDropdown(epHost, {
+            size: 'sm',
+            value: serviceState.entryPoint,
+            options: [
+              { value: 'websecure', label: 'websecure (443 / HTTPS)', badge: 'TLS', badgeColor: 'green' },
+              { value: 'web', label: 'web (80 / HTTP)', badge: 'HTTP', badgeColor: 'amber' },
+              { value: 'traefik', label: 'traefik (Dashboard)' },
+            ],
+            onChange: (val: string) => {
+              serviceState.entryPoint = val || 'websecure';
+              updatePreview();
+            },
+          })
+        );
+      }
 
       const rulesDirInput = modal.querySelector('#cs-wizard-rules-dir') as HTMLInputElement;
       rulesDirInput?.addEventListener('input', () => {
@@ -354,13 +340,22 @@ export function openWizardModal(
         updatePreview();
       });
 
-      const tlsCheckbox = modal.querySelector('#cs-wizard-tls') as HTMLInputElement;
       const tlsFields = modal.querySelector('#cs-wizard-tls-fields') as HTMLElement;
-      tlsCheckbox?.addEventListener('change', () => {
-        serviceState.enableTls = tlsCheckbox.checked;
-        if (tlsFields) tlsFields.style.display = serviceState.enableTls ? '' : 'none';
-        updatePreview();
-      });
+      const tlsHost = modal.querySelector('#cs-wizard-tls-host') as HTMLElement | null;
+      if (tlsHost) {
+        uiControllers.push(
+          cs.ui.renderToggle(tlsHost, {
+            size: 'sm',
+            checked: Boolean(serviceState.enableTls),
+            label: 'Включить автоматический TLS сертификат',
+            onChange: (checked: boolean) => {
+              serviceState.enableTls = checked;
+              if (tlsFields) tlsFields.style.display = serviceState.enableTls ? '' : 'none';
+              updatePreview();
+            },
+          })
+        );
+      }
 
       const certInput = modal.querySelector('#cs-wizard-cert-resolver') as HTMLInputElement;
       certInput?.addEventListener('input', () => {
@@ -368,29 +363,29 @@ export function openWizardModal(
         updatePreview();
       });
 
-      // Middleware checkboxes
-      const mwCheckboxes = modal.querySelectorAll('.cs-mw-checkbox') as NodeListOf<HTMLInputElement>;
-      mwCheckboxes.forEach((cb) => {
-        cb.addEventListener('change', () => {
-          const card = cb.closest('.cs-mw-checkbox-card');
-          if (cb.checked) {
-            card?.classList.add('selected');
-          } else {
-            card?.classList.remove('selected');
-          }
-
-          const selected: string[] = [];
-          mwCheckboxes.forEach((c) => {
-            if (c.checked) selected.push(c.value);
-          });
-          serviceState.middlewares = selected;
-          updatePreview();
-        });
+      modal.querySelectorAll('.cs-mw-check-host').forEach((host: Element) => {
+        const mwId = host.getAttribute('data-mw-id') || '';
+        const card = host.closest('.cs-mw-checkbox-card');
+        uiControllers.push(
+          cs.ui.renderCheckbox(host as HTMLElement, {
+            size: 'sm',
+            checked: serviceState.middlewares.includes(mwId),
+            onChange: (checked: boolean) => {
+              if (checked) {
+                if (!serviceState.middlewares.includes(mwId)) serviceState.middlewares.push(mwId);
+                card?.classList.add('selected');
+              } else {
+                serviceState.middlewares = serviceState.middlewares.filter((m) => m !== mwId);
+                card?.classList.remove('selected');
+              }
+              updatePreview();
+            },
+          })
+        );
       });
     } else {
-      // Blueprint cards selection
       const bpCards = modal.querySelectorAll('[data-bp-type]');
-      bpCards.forEach((card) => {
+      bpCards.forEach((card: Element) => {
         card.addEventListener('click', () => {
           const type = card.getAttribute('data-bp-type') as MiddlewareRecipeType;
           if (type && type !== selectedBlueprintType) {
@@ -407,40 +402,45 @@ export function openWizardModal(
         });
       });
 
-      // Blueprint name input
       const bpNameInput = modal.querySelector('#cs-bp-name-input') as HTMLInputElement;
       bpNameInput?.addEventListener('input', () => {
         blueprintName = bpNameInput.value.trim().toLowerCase().replace(/[^a-z0-9\-]/g, '-');
         updatePreview();
       });
 
-      // Dynamic blueprint fields
+      modal.querySelectorAll('.cs-bp-checkbox-host').forEach((host: Element) => {
+        const key = host.getAttribute('data-field-key') || '';
+        const label = host.getAttribute('data-field-label') || key;
+        if (!key) return;
+        uiControllers.push(
+          cs.ui.renderCheckbox(host as HTMLElement, {
+            size: 'sm',
+            checked: Boolean(blueprintParams[key]),
+            label,
+            onChange: (checked: boolean) => {
+              blueprintParams[key] = checked;
+              updatePreview();
+            },
+          })
+        );
+      });
+
       const fieldInputs = modal.querySelectorAll('.cs-bp-field');
-      fieldInputs.forEach((el) => {
+      fieldInputs.forEach((el: Element) => {
         const key = el.getAttribute('data-field-key');
         if (!key) return;
 
-        el.addEventListener('input', () => {
-          if ((el as HTMLInputElement).type === 'checkbox') {
-            blueprintParams[key] = (el as HTMLInputElement).checked;
-          } else {
-            blueprintParams[key] = (el as HTMLInputElement).value;
-          }
+        const sync = () => {
+          blueprintParams[key] = (el as HTMLInputElement).value;
           updatePreview();
-        });
-        el.addEventListener('change', () => {
-          if ((el as HTMLInputElement).type === 'checkbox') {
-            blueprintParams[key] = (el as HTMLInputElement).checked;
-          } else {
-            blueprintParams[key] = (el as HTMLInputElement).value;
-          }
-          updatePreview();
-        });
+        };
+        el.addEventListener('input', sync);
+        el.addEventListener('change', sync);
       });
     }
 
     // Submit button
-    const submitBtn = modal.querySelector('#cs-wizard-submit-btn') as HTMLButtonElement;
+    const submitBtn = modalCtrl.footerEl.querySelector('#cs-wizard-submit-btn') as HTMLButtonElement;
     submitBtn?.addEventListener('click', async () => {
       const cs = (window as any).ConfigStudio;
 
@@ -518,18 +518,6 @@ export function openWizardModal(
       }
     });
   }
-
-  function handleKey(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      document.removeEventListener('keydown', handleKey);
-      overlay.remove();
-    }
-  }
-
-  document.addEventListener('keydown', handleKey);
-
-  overlay.appendChild(modal);
-  document.body.appendChild(overlay);
 
   renderModal();
 }

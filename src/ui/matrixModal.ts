@@ -6,19 +6,27 @@ export function openMatrixModal(
   onOpenWizard: () => void,
   onOpenDoctor?: () => void
 ) {
-  const existing = document.getElementById('cs-traefik-matrix-overlay');
-  if (existing) existing.remove();
+  const cs = (window as any).ConfigStudio;
+  let isAlive = true;
 
-  const overlay = document.createElement('div');
-  overlay.id = 'cs-traefik-matrix-overlay';
-  overlay.className = 'cs-traefik-overlay';
+  const modalCtrl = cs.ui.renderModal({
+    id: 'cs-traefik-matrix-overlay',
+    title: 'Матрица правил Traefik',
+    subtitle: 'Multi-File Directory Provider',
+    size: 'xxl',
+    height: 'full',
+    allowMaximize: true,
+    orientation: 'both',
+    onClose: () => {
+      isAlive = false;
+    },
+  });
 
-  const modal = document.createElement('div');
-  modal.className = 'cs-traefik-modal cs-traefik-modal-xl';
+  const modal = modalCtrl.bodyEl;
+  modal.className = 'flex-1 flex flex-col min-h-0';
 
-  // Trigger an asynchronous scan to ensure the freshest index and auto-update
   indexer.scanWorkspace().then(() => {
-    if (document.body.contains(overlay)) {
+    if (isAlive) {
       renderContent();
     }
   });
@@ -42,45 +50,28 @@ export function openMatrixModal(
     const errorCount = issues.filter((i) => i.severity === 'error').length;
     const warnCount = issues.filter((i) => i.severity === 'warning').length;
 
-    modal.innerHTML = `
-      <div class="cs-traefik-header">
-        <div class="cs-traefik-header-left">
-          <div class="cs-traefik-icon-badge">
-            <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
-            </svg>
-          </div>
-          <div>
-            <h2 class="cs-traefik-title">Матрица правил Traefik</h2>
-            <div class="cs-traefik-subtitle">Multi-File Directory Provider • ${index.files.length} файлов конфигурации</div>
-          </div>
-        </div>
-        <div class="cs-traefik-header-actions">
-          <button id="cs-traefik-btn-doctor" class="cs-traefik-btn cs-traefik-btn-secondary" title="Запустить диагностику Traefik Doctor">
-            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
-            </svg>
-            Traefik Doctor
-          </button>
-          <button id="cs-traefik-btn-new-service" class="cs-traefik-btn cs-traefik-btn-primary">
-            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-            </svg>
-            Новый сервис
-          </button>
-          <button id="cs-traefik-btn-rescan" class="cs-traefik-btn cs-traefik-btn-secondary" title="Обновить граф правил">
-            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-            </svg>
-          </button>
-          <button id="cs-traefik-close-btn" class="cs-traefik-btn-icon" title="Закрыть (Esc)">
-            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-            </svg>
-          </button>
-        </div>
-      </div>
+    modalCtrl.setSubtitle(`Multi-File Directory Provider • ${index.files.length} файлов конфигурации`);
+    modalCtrl.headerActionsEl.innerHTML = `
+      <button id="cs-traefik-btn-doctor" class="cs-traefik-btn cs-traefik-btn-secondary" title="Запустить диагностику Traefik Doctor">
+        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+        </svg>
+        Traefik Doctor
+      </button>
+      <button id="cs-traefik-btn-new-service" class="cs-traefik-btn cs-traefik-btn-primary">
+        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+        </svg>
+        Новый сервис
+      </button>
+      <button id="cs-traefik-btn-rescan" class="cs-traefik-btn cs-traefik-btn-secondary" title="Обновить граф правил">
+        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+        </svg>
+      </button>
+    `;
 
+    modal.innerHTML = `
       <!-- Stats Metrics Bar -->
       <div class="cs-traefik-stats">
         <div class="cs-traefik-stat-card">
@@ -280,26 +271,19 @@ export function openMatrixModal(
   }
 
   function bindEvents() {
-    const closeBtn = modal.querySelector('#cs-traefik-close-btn');
-    closeBtn?.addEventListener('click', closeModal);
-
-    overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) closeModal();
-    });
-
-    const doctorBtn = modal.querySelector('#cs-traefik-btn-doctor');
+    const doctorBtn = modalCtrl.headerActionsEl.querySelector('#cs-traefik-btn-doctor');
     doctorBtn?.addEventListener('click', () => {
       closeModal();
       if (onOpenDoctor) onOpenDoctor();
     });
 
-    const newBtn = modal.querySelector('#cs-traefik-btn-new-service');
+    const newBtn = modalCtrl.headerActionsEl.querySelector('#cs-traefik-btn-new-service');
     newBtn?.addEventListener('click', () => {
       closeModal();
       onOpenWizard();
     });
 
-    const rescanBtn = modal.querySelector('#cs-traefik-btn-rescan');
+    const rescanBtn = modalCtrl.headerActionsEl.querySelector('#cs-traefik-btn-rescan');
     rescanBtn?.addEventListener('click', async () => {
       rescanBtn.classList.add('cs-spin');
       await indexer.scanWorkspace();
@@ -323,9 +307,9 @@ export function openMatrixModal(
 
     searchInput?.addEventListener('input', updateTable);
 
-    filterTabs.forEach((tab) => {
+    filterTabs.forEach((tab: Element) => {
       tab.addEventListener('click', () => {
-        filterTabs.forEach((t) => t.classList.remove('active'));
+        filterTabs.forEach((t: Element) => t.classList.remove('active'));
         tab.classList.add('active');
         currentFilter = tab.getAttribute('data-filter') || 'all';
         updateTable();
@@ -337,8 +321,8 @@ export function openMatrixModal(
 
   function attachJumpHandlers() {
     // 1-Click Jump to Editor with Line Flash
-    modal.querySelectorAll('[data-file]').forEach((el) => {
-      el.addEventListener('click', (e) => {
+    modal.querySelectorAll('[data-file]').forEach((el: Element) => {
+      el.addEventListener('click', (e: Event) => {
         e.stopPropagation();
         const file = el.getAttribute('data-file');
         const lineStr = el.getAttribute('data-line');
@@ -352,8 +336,8 @@ export function openMatrixModal(
     });
 
     // Click on Middleware Badge -> Jump to Definition in mw-*.yml!
-    modal.querySelectorAll('.cs-traefik-mw-badge').forEach((badge) => {
-      badge.addEventListener('click', (e) => {
+    modal.querySelectorAll('.cs-traefik-mw-badge').forEach((badge: Element) => {
+      badge.addEventListener('click', (e: Event) => {
         e.stopPropagation();
         const mwName = badge.getAttribute('data-mw');
         if (!mwName) return;
@@ -375,18 +359,8 @@ export function openMatrixModal(
   }
 
   function closeModal() {
-    document.removeEventListener('keydown', handleKey);
-    overlay.remove();
+    modalCtrl.close();
   }
-
-  function handleKey(e: KeyboardEvent) {
-    if (e.key === 'Escape') closeModal();
-  }
-
-  document.addEventListener('keydown', handleKey);
-
-  overlay.appendChild(modal);
-  document.body.appendChild(overlay);
 
   renderContent();
 }

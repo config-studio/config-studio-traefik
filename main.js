@@ -1232,13 +1232,19 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
 
   // src/ui/doctorModal.ts
   function openDoctorModal(indexer, onOpenMatrix) {
-    const existing = document.getElementById("cs-traefik-doctor-overlay");
-    if (existing) existing.remove();
-    const overlay = document.createElement("div");
-    overlay.id = "cs-traefik-doctor-overlay";
-    overlay.className = "cs-traefik-overlay";
-    const modal = document.createElement("div");
-    modal.className = "cs-traefik-modal cs-traefik-modal-xl";
+    const cs = window.ConfigStudio;
+    const modalCtrl = cs.ui.renderModal({
+      id: "cs-traefik-doctor-overlay",
+      title: "Traefik Doctor & Diagnostics",
+      subtitle: "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u0430\u0443\u0434\u0438\u0442 \u0446\u0435\u043B\u043E\u0441\u0442\u043D\u043E\u0441\u0442\u0438 \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438 \u0438 \u0441\u0432\u0435\u0440\u043A\u0430 \u0441 Traefik REST API",
+      size: "xl",
+      height: "full",
+      allowMaximize: true,
+      showFooter: true,
+      footerJustify: "end"
+    });
+    const modal = modalCtrl.bodyEl;
+    modal.className = "flex-1 flex flex-col min-h-0";
     const defaultApiUrl = localStorage.getItem("cs_traefik_api_url") || "http://localhost:8080";
     let report = runLocalAudit(indexer.getIndex());
     let isCheckingApi = false;
@@ -1251,7 +1257,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
     };
     let isExecutingSsh = false;
     function render() {
-      const cs = window.ConfigStudio;
+      const cs2 = window.ConfigStudio;
       const { localSummary, issues, apiStatus, overallStatus } = report;
       let overallBadgeClass = "cs-status-healthy";
       let overallBadgeText = "HEALTHY: \u0412\u0441\u0435 \u0441\u0441\u044B\u043B\u043A\u0438 \u0438 \u043F\u0440\u0430\u0432\u0438\u043B\u0430 \u0432 \u043D\u043E\u0440\u043C\u0435";
@@ -1262,35 +1268,16 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
         overallBadgeClass = "cs-status-warning";
         overallBadgeText = "WARNING: \u041E\u0431\u043D\u0430\u0440\u0443\u0436\u0435\u043D\u044B \u043F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0435\u043D\u0438\u044F";
       }
+      modalCtrl.headerActionsEl.innerHTML = `
+      <span class="cs-doctor-badge ${overallBadgeClass}">${overallBadgeText}</span>
+      <button id="cs-doctor-rescan-btn" class="cs-traefik-btn cs-traefik-btn-secondary" title="\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0430\u0443\u0434\u0438\u0442">
+        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+        </svg>
+        \u041F\u0435\u0440\u0435\u0441\u043A\u0430\u043D\u0438\u0440\u043E\u0432\u0430\u0442\u044C
+      </button>
+    `;
       modal.innerHTML = `
-      <div class="cs-traefik-header">
-        <div class="cs-traefik-header-left">
-          <div class="cs-traefik-icon-badge" style="background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.35); color: #10b981;">
-            <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
-            </svg>
-          </div>
-          <div>
-            <h2 class="cs-traefik-title">Traefik Doctor & Diagnostics</h2>
-            <div class="cs-traefik-subtitle">\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u0430\u0443\u0434\u0438\u0442 \u0446\u0435\u043B\u043E\u0441\u0442\u043D\u043E\u0441\u0442\u0438 \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438 \u0438 \u0441\u0432\u0435\u0440\u043A\u0430 \u0441 Traefik REST API</div>
-          </div>
-        </div>
-        <div class="cs-traefik-header-actions">
-          <span class="cs-doctor-badge ${overallBadgeClass}">${overallBadgeText}</span>
-          <button id="cs-doctor-rescan-btn" class="cs-traefik-btn cs-traefik-btn-secondary" title="\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0430\u0443\u0434\u0438\u0442">
-            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-            </svg>
-            \u041F\u0435\u0440\u0435\u0441\u043A\u0430\u043D\u0438\u0440\u043E\u0432\u0430\u0442\u044C
-          </button>
-          <button id="cs-doctor-close-btn" class="cs-traefik-btn-icon" title="\u0417\u0430\u043A\u0440\u044B\u0442\u044C">
-            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-            </svg>
-          </button>
-        </div>
-      </div>
-
       <!-- Metrics Row -->
       <div class="cs-doctor-metrics-grid">
         <div class="cs-doctor-metric-card">
@@ -1530,9 +1517,9 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
           `}
         </div>
       </div>
-
-      <!-- Footer Actions -->
-      <div class="cs-traefik-footer">
+    `;
+      modalCtrl.footerEl.innerHTML = `
+      <div class="flex justify-end gap-2 w-full">
         <button id="cs-doctor-matrix-btn" class="cs-traefik-btn cs-traefik-btn-secondary">
           <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/>
@@ -1553,13 +1540,9 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       bindEvents();
     }
     function bindEvents() {
-      const cs = window.ConfigStudio;
-      const close2 = () => {
-        document.removeEventListener("keydown", handleKey);
-        overlay.remove();
-      };
-      modal.querySelector("#cs-doctor-close-btn")?.addEventListener("click", close2);
-      modal.querySelector("#cs-doctor-footer-close-btn")?.addEventListener("click", close2);
+      const cs2 = window.ConfigStudio;
+      const close = () => modalCtrl.close();
+      modalCtrl.footerEl.querySelector("#cs-doctor-footer-close-btn")?.addEventListener("click", close);
       modal.querySelector("#cs-diag-tab-api")?.addEventListener("click", () => {
         if (activeDiagMode !== "api") {
           activeDiagMode = "api";
@@ -1597,7 +1580,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
           render();
         }
       });
-      modal.querySelector("#cs-doctor-rescan-btn")?.addEventListener("click", async () => {
+      modalCtrl.headerActionsEl.querySelector("#cs-doctor-rescan-btn")?.addEventListener("click", async () => {
         await indexer.scanWorkspace();
         report = runLocalAudit(indexer.getIndex());
         render();
@@ -1625,11 +1608,11 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
           render();
         }
       });
-      modal.querySelector("#cs-doctor-matrix-btn")?.addEventListener("click", () => {
-        close2();
+      modalCtrl.footerEl.querySelector("#cs-doctor-matrix-btn")?.addEventListener("click", () => {
+        close();
         if (onOpenMatrix) onOpenMatrix();
       });
-      modal.querySelector("#cs-doctor-dashboard-btn")?.addEventListener("click", () => {
+      modalCtrl.footerEl.querySelector("#cs-doctor-dashboard-btn")?.addEventListener("click", () => {
         const input = modal.querySelector("#cs-doctor-api-url");
         const url = (input?.value.trim() || defaultApiUrl).replace(/\/+$/, "");
         const dashboardUrl = `${url}/dashboard/`;
@@ -1640,28 +1623,13 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
         btn.addEventListener("click", () => {
           const filePath = btn.getAttribute("data-jump-file");
           const line = Number(btn.getAttribute("data-jump-line")) || 1;
-          if (filePath && cs?.openFile) {
-            cs.openFile(filePath, { line, highlight: true });
-            close2();
+          if (filePath && cs2?.openFile) {
+            cs2.openFile(filePath, { line, highlight: true });
+            close();
           }
         });
       });
     }
-    function close() {
-      document.removeEventListener("keydown", handleKey);
-      overlay.remove();
-    }
-    function handleKey(e) {
-      if (e.key === "Escape") {
-        close();
-      }
-    }
-    document.addEventListener("keydown", handleKey);
-    overlay.addEventListener("click", (e) => {
-      if (e.target === overlay) close();
-    });
-    overlay.appendChild(modal);
-    document.body.appendChild(overlay);
     render();
   }
   function escapeHtml(str) {
@@ -1671,15 +1639,24 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
 
   // src/ui/matrixModal.ts
   function openMatrixModal(indexer, onOpenWizard, onOpenDoctor) {
-    const existing = document.getElementById("cs-traefik-matrix-overlay");
-    if (existing) existing.remove();
-    const overlay = document.createElement("div");
-    overlay.id = "cs-traefik-matrix-overlay";
-    overlay.className = "cs-traefik-overlay";
-    const modal = document.createElement("div");
-    modal.className = "cs-traefik-modal cs-traefik-modal-xl";
+    const cs = window.ConfigStudio;
+    let isAlive = true;
+    const modalCtrl = cs.ui.renderModal({
+      id: "cs-traefik-matrix-overlay",
+      title: "\u041C\u0430\u0442\u0440\u0438\u0446\u0430 \u043F\u0440\u0430\u0432\u0438\u043B Traefik",
+      subtitle: "Multi-File Directory Provider",
+      size: "xxl",
+      height: "full",
+      allowMaximize: true,
+      orientation: "both",
+      onClose: () => {
+        isAlive = false;
+      }
+    });
+    const modal = modalCtrl.bodyEl;
+    modal.className = "flex-1 flex flex-col min-h-0";
     indexer.scanWorkspace().then(() => {
-      if (document.body.contains(overlay)) {
+      if (isAlive) {
         renderContent();
       }
     });
@@ -1700,45 +1677,27 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       const issues = index.issues || [];
       const errorCount = issues.filter((i) => i.severity === "error").length;
       const warnCount = issues.filter((i) => i.severity === "warning").length;
+      modalCtrl.setSubtitle(`Multi-File Directory Provider \u2022 ${index.files.length} \u0444\u0430\u0439\u043B\u043E\u0432 \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438`);
+      modalCtrl.headerActionsEl.innerHTML = `
+      <button id="cs-traefik-btn-doctor" class="cs-traefik-btn cs-traefik-btn-secondary" title="\u0417\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u044C \u0434\u0438\u0430\u0433\u043D\u043E\u0441\u0442\u0438\u043A\u0443 Traefik Doctor">
+        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+        </svg>
+        Traefik Doctor
+      </button>
+      <button id="cs-traefik-btn-new-service" class="cs-traefik-btn cs-traefik-btn-primary">
+        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+        </svg>
+        \u041D\u043E\u0432\u044B\u0439 \u0441\u0435\u0440\u0432\u0438\u0441
+      </button>
+      <button id="cs-traefik-btn-rescan" class="cs-traefik-btn cs-traefik-btn-secondary" title="\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0433\u0440\u0430\u0444 \u043F\u0440\u0430\u0432\u0438\u043B">
+        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+        </svg>
+      </button>
+    `;
       modal.innerHTML = `
-      <div class="cs-traefik-header">
-        <div class="cs-traefik-header-left">
-          <div class="cs-traefik-icon-badge">
-            <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
-            </svg>
-          </div>
-          <div>
-            <h2 class="cs-traefik-title">\u041C\u0430\u0442\u0440\u0438\u0446\u0430 \u043F\u0440\u0430\u0432\u0438\u043B Traefik</h2>
-            <div class="cs-traefik-subtitle">Multi-File Directory Provider \u2022 ${index.files.length} \u0444\u0430\u0439\u043B\u043E\u0432 \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438</div>
-          </div>
-        </div>
-        <div class="cs-traefik-header-actions">
-          <button id="cs-traefik-btn-doctor" class="cs-traefik-btn cs-traefik-btn-secondary" title="\u0417\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u044C \u0434\u0438\u0430\u0433\u043D\u043E\u0441\u0442\u0438\u043A\u0443 Traefik Doctor">
-            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
-            </svg>
-            Traefik Doctor
-          </button>
-          <button id="cs-traefik-btn-new-service" class="cs-traefik-btn cs-traefik-btn-primary">
-            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-            </svg>
-            \u041D\u043E\u0432\u044B\u0439 \u0441\u0435\u0440\u0432\u0438\u0441
-          </button>
-          <button id="cs-traefik-btn-rescan" class="cs-traefik-btn cs-traefik-btn-secondary" title="\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0433\u0440\u0430\u0444 \u043F\u0440\u0430\u0432\u0438\u043B">
-            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-            </svg>
-          </button>
-          <button id="cs-traefik-close-btn" class="cs-traefik-btn-icon" title="\u0417\u0430\u043A\u0440\u044B\u0442\u044C (Esc)">
-            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-            </svg>
-          </button>
-        </div>
-      </div>
-
       <!-- Stats Metrics Bar -->
       <div class="cs-traefik-stats">
         <div class="cs-traefik-stat-card">
@@ -1907,22 +1866,17 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       }).join("");
     }
     function bindEvents() {
-      const closeBtn = modal.querySelector("#cs-traefik-close-btn");
-      closeBtn?.addEventListener("click", closeModal);
-      overlay.addEventListener("click", (e) => {
-        if (e.target === overlay) closeModal();
-      });
-      const doctorBtn = modal.querySelector("#cs-traefik-btn-doctor");
+      const doctorBtn = modalCtrl.headerActionsEl.querySelector("#cs-traefik-btn-doctor");
       doctorBtn?.addEventListener("click", () => {
         closeModal();
         if (onOpenDoctor) onOpenDoctor();
       });
-      const newBtn = modal.querySelector("#cs-traefik-btn-new-service");
+      const newBtn = modalCtrl.headerActionsEl.querySelector("#cs-traefik-btn-new-service");
       newBtn?.addEventListener("click", () => {
         closeModal();
         onOpenWizard();
       });
-      const rescanBtn = modal.querySelector("#cs-traefik-btn-rescan");
+      const rescanBtn = modalCtrl.headerActionsEl.querySelector("#cs-traefik-btn-rescan");
       rescanBtn?.addEventListener("click", async () => {
         rescanBtn.classList.add("cs-spin");
         await indexer.scanWorkspace();
@@ -1985,15 +1939,8 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       });
     }
     function closeModal() {
-      document.removeEventListener("keydown", handleKey);
-      overlay.remove();
+      modalCtrl.close();
     }
-    function handleKey(e) {
-      if (e.key === "Escape") closeModal();
-    }
-    document.addEventListener("keydown", handleKey);
-    overlay.appendChild(modal);
-    document.body.appendChild(overlay);
     renderContent();
   }
   function escapeHtml2(str) {
@@ -2296,13 +2243,25 @@ ${cidrLines}
 
   // src/ui/wizardModal.ts
   function openWizardModal(indexer, onCreated, initialMode = "service") {
-    const existing = document.getElementById("cs-traefik-wizard-overlay");
-    if (existing) existing.remove();
-    const overlay = document.createElement("div");
-    overlay.id = "cs-traefik-wizard-overlay";
-    overlay.className = "cs-traefik-overlay";
-    const modal = document.createElement("div");
-    modal.className = "cs-traefik-modal cs-traefik-modal-lg";
+    const cs = window.ConfigStudio;
+    const uiControllers = [];
+    const cleanupControllers = () => {
+      while (uiControllers.length > 0) uiControllers.pop()?.destroy?.();
+    };
+    const modalCtrl = cs.ui.renderModal({
+      id: "cs-traefik-wizard-overlay",
+      title: "\u041C\u0430\u0441\u0442\u0435\u0440 Traefik Dynamic & Blueprints",
+      subtitle: "\u041A\u043E\u043D\u0441\u0442\u0440\u0443\u043A\u0442\u043E\u0440 \u0441\u0435\u0440\u0432\u0438\u0441\u043E\u0432 (ser-*.yml) \u0438 \u0440\u0435\u0446\u0435\u043F\u0442\u044B \u0433\u043E\u0442\u043E\u0432\u044B\u0445 \u043F\u0440\u0430\u0432\u0438\u043B (mw-*.yml)",
+      size: "xl",
+      height: "full",
+      allowMaximize: true,
+      scrollable: false,
+      showFooter: true,
+      footerJustify: "end",
+      onClose: cleanupControllers
+    });
+    const modal = modalCtrl.bodyEl;
+    modal.className = "flex-1 flex flex-col min-h-0 overflow-hidden";
     const index = indexer.getIndex();
     const availableMiddlewares = index ? Array.from(index.middlewares.values()) : [];
     const rulesDir = index?.rulesDir || "rules";
@@ -2325,28 +2284,10 @@ ${cidrLines}
     });
     let blueprintName = initialBp.defaultName;
     function renderModal() {
+      cleanupControllers();
       modal.innerHTML = `
-      <div class="cs-traefik-header">
-        <div class="cs-traefik-header-left">
-          <div class="cs-traefik-icon-badge">
-            <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
-            </svg>
-          </div>
-          <div>
-            <h2 class="cs-traefik-title">\u041C\u0430\u0441\u0442\u0435\u0440 Traefik Dynamic & Blueprints</h2>
-            <div class="cs-traefik-subtitle">\u041A\u043E\u043D\u0441\u0442\u0440\u0443\u043A\u0442\u043E\u0440 \u0441\u0435\u0440\u0432\u0438\u0441\u043E\u0432 (ser-*.yml) \u0438 \u0440\u0435\u0446\u0435\u043F\u0442\u044B \u0433\u043E\u0442\u043E\u0432\u044B\u0445 \u043F\u0440\u0430\u0432\u0438\u043B (mw-*.yml)</div>
-          </div>
-        </div>
-        <button id="cs-wizard-close-btn" class="cs-traefik-btn-icon" title="\u0417\u0430\u043A\u0440\u044B\u0442\u044C">
-          <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
-
       <!-- Mode Switcher Tabs -->
-      <div class="cs-wizard-tabs-bar">
+      <div class="cs-wizard-tabs-bar shrink-0">
         <button id="cs-mode-btn-service" class="cs-wizard-tab-btn ${currentMode === "service" ? "active" : ""}">
           <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/>
@@ -2361,7 +2302,7 @@ ${cidrLines}
         </button>
       </div>
 
-      <div class="cs-wizard-body">
+      <div class="cs-wizard-body flex-1 min-h-0">
         <!-- Left Column: Form -->
         <div class="cs-wizard-form" id="cs-wizard-form-container">
           ${currentMode === "service" ? renderServiceForm() : renderBlueprintForm()}
@@ -2376,8 +2317,9 @@ ${cidrLines}
           <pre class="cs-preview-code"><code id="cs-wizard-preview-code"></code></pre>
         </div>
       </div>
-
-      <div class="cs-traefik-footer">
+    `;
+      modalCtrl.footerEl.innerHTML = `
+      <div class="flex justify-end gap-2 w-full">
         <button id="cs-wizard-cancel-btn" class="cs-traefik-btn cs-traefik-btn-secondary">\u041E\u0442\u043C\u0435\u043D\u0430</button>
         <button id="cs-wizard-submit-btn" class="cs-traefik-btn cs-traefik-btn-primary">
           <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2420,11 +2362,7 @@ ${cidrLines}
       <div class="cs-form-row">
         <div class="cs-form-group cs-col-6">
           <label class="cs-form-label">EntryPoint</label>
-          <select id="cs-wizard-entrypoint" class="cs-form-select">
-            <option value="websecure" ${serviceState.entryPoint === "websecure" ? "selected" : ""}>websecure (443 / HTTPS)</option>
-            <option value="web" ${serviceState.entryPoint === "web" ? "selected" : ""}>web (80 / HTTP)</option>
-            <option value="traefik" ${serviceState.entryPoint === "traefik" ? "selected" : ""}>traefik (Dashboard)</option>
-          </select>
+          <div id="cs-wizard-entrypoint-host"></div>
         </div>
         <div class="cs-form-group cs-col-6">
           <label class="cs-form-label">\u041A\u0430\u0442\u0430\u043B\u043E\u0433 \u043F\u0440\u0430\u0432\u0438\u043B</label>
@@ -2435,11 +2373,7 @@ ${cidrLines}
       </div>
 
       <div class="cs-form-group cs-tls-box">
-        <label class="cs-checkbox-label">
-          <input type="checkbox" id="cs-wizard-tls" ${serviceState.enableTls ? "checked" : ""} />
-          <span class="cs-checkbox-custom"></span>
-          <span class="cs-checkbox-text">\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 TLS \u0441\u0435\u0440\u0442\u0438\u0444\u0438\u043A\u0430\u0442</span>
-        </label>
+        <div id="cs-wizard-tls-host"></div>
         <div id="cs-wizard-tls-fields" style="${serviceState.enableTls ? "" : "display:none;"}margin-top:8px;">
           <label class="cs-form-label-sub">CertResolver</label>
           <input type="text" id="cs-wizard-cert-resolver" class="cs-form-input" value="${escapeHtml3(
@@ -2457,13 +2391,13 @@ ${cidrLines}
         <div class="cs-mw-checkbox-grid">
           ${availableMiddlewares.length > 0 ? availableMiddlewares.map(
         (mw) => `
-              <label class="cs-mw-checkbox-card ${serviceState.middlewares.includes(mw.id) ? "selected" : ""}">
-                <input type="checkbox" class="cs-mw-checkbox" value="${escapeHtml3(mw.id)}" ${serviceState.middlewares.includes(mw.id) ? "checked" : ""} />
+              <div class="cs-mw-checkbox-card ${serviceState.middlewares.includes(mw.id) ? "selected" : ""}" data-mw-card="${escapeHtml3(mw.id)}">
+                <div class="cs-mw-check-host" data-mw-id="${escapeHtml3(mw.id)}"></div>
                 <div class="cs-mw-info">
                   <div class="cs-mw-name">${escapeHtml3(mw.id)}</div>
                   <div class="cs-mw-type">${escapeHtml3(mw.summary || mw.type)}</div>
                 </div>
-              </label>
+              </div>
             `
       ).join("") : `<div class="cs-muted-box">Middlewares \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u044B \u0432 workspace. \u041F\u0435\u0440\u0435\u0439\u0434\u0438\u0442\u0435 \u0432\u043E \u0432\u043A\u043B\u0430\u0434\u043A\u0443 \xAB\u0420\u0435\u0446\u0435\u043F\u0442\u044B Middleware\xBB \u0434\u043B\u044F \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u044F!</div>`}
         </div>
@@ -2503,11 +2437,7 @@ ${cidrLines}
         if (f.type === "boolean") {
           return `
                 <div class="cs-form-group">
-                  <label class="cs-checkbox-label">
-                    <input type="checkbox" class="cs-bp-field" data-field-key="${f.key}" ${val ? "checked" : ""} />
-                    <span class="cs-checkbox-custom"></span>
-                    <span class="cs-checkbox-text">${escapeHtml3(f.label)}</span>
-                  </label>
+                  <div class="cs-bp-checkbox-host" data-field-key="${f.key}" data-field-label="${escapeHtml3(f.label)}"></div>
                   ${f.hint ? `<div class="cs-form-hint">${escapeHtml3(f.hint)}</div>` : ""}
                 </div>
               `;
@@ -2551,15 +2481,8 @@ ${cidrLines}
       }
     }
     function bindEvents() {
-      const close = () => {
-        document.removeEventListener("keydown", handleKey);
-        overlay.remove();
-      };
-      modal.querySelector("#cs-wizard-close-btn")?.addEventListener("click", close);
-      modal.querySelector("#cs-wizard-cancel-btn")?.addEventListener("click", close);
-      overlay.addEventListener("click", (e) => {
-        if (e.target === overlay) close();
-      });
+      const close = () => modalCtrl.close();
+      modalCtrl.footerEl.querySelector("#cs-wizard-cancel-btn")?.addEventListener("click", close);
       modal.querySelector("#cs-mode-btn-service")?.addEventListener("click", () => {
         if (currentMode !== "service") {
           currentMode = "service";
@@ -2588,44 +2511,69 @@ ${cidrLines}
           serviceState.targetUrl = urlInput.value.trim();
           updatePreview();
         });
-        const epSelect = modal.querySelector("#cs-wizard-entrypoint");
-        epSelect?.addEventListener("change", () => {
-          serviceState.entryPoint = epSelect.value;
-          updatePreview();
-        });
+        const epHost = modal.querySelector("#cs-wizard-entrypoint-host");
+        if (epHost) {
+          uiControllers.push(
+            cs.ui.renderDropdown(epHost, {
+              size: "sm",
+              value: serviceState.entryPoint,
+              options: [
+                { value: "websecure", label: "websecure (443 / HTTPS)", badge: "TLS", badgeColor: "green" },
+                { value: "web", label: "web (80 / HTTP)", badge: "HTTP", badgeColor: "amber" },
+                { value: "traefik", label: "traefik (Dashboard)" }
+              ],
+              onChange: (val) => {
+                serviceState.entryPoint = val || "websecure";
+                updatePreview();
+              }
+            })
+          );
+        }
         const rulesDirInput = modal.querySelector("#cs-wizard-rules-dir");
         rulesDirInput?.addEventListener("input", () => {
           serviceState.rulesSubdir = rulesDirInput.value.trim();
           updatePreview();
         });
-        const tlsCheckbox = modal.querySelector("#cs-wizard-tls");
         const tlsFields = modal.querySelector("#cs-wizard-tls-fields");
-        tlsCheckbox?.addEventListener("change", () => {
-          serviceState.enableTls = tlsCheckbox.checked;
-          if (tlsFields) tlsFields.style.display = serviceState.enableTls ? "" : "none";
-          updatePreview();
-        });
+        const tlsHost = modal.querySelector("#cs-wizard-tls-host");
+        if (tlsHost) {
+          uiControllers.push(
+            cs.ui.renderToggle(tlsHost, {
+              size: "sm",
+              checked: Boolean(serviceState.enableTls),
+              label: "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 TLS \u0441\u0435\u0440\u0442\u0438\u0444\u0438\u043A\u0430\u0442",
+              onChange: (checked) => {
+                serviceState.enableTls = checked;
+                if (tlsFields) tlsFields.style.display = serviceState.enableTls ? "" : "none";
+                updatePreview();
+              }
+            })
+          );
+        }
         const certInput = modal.querySelector("#cs-wizard-cert-resolver");
         certInput?.addEventListener("input", () => {
           serviceState.certResolver = certInput.value.trim();
           updatePreview();
         });
-        const mwCheckboxes = modal.querySelectorAll(".cs-mw-checkbox");
-        mwCheckboxes.forEach((cb) => {
-          cb.addEventListener("change", () => {
-            const card = cb.closest(".cs-mw-checkbox-card");
-            if (cb.checked) {
-              card?.classList.add("selected");
-            } else {
-              card?.classList.remove("selected");
-            }
-            const selected = [];
-            mwCheckboxes.forEach((c) => {
-              if (c.checked) selected.push(c.value);
-            });
-            serviceState.middlewares = selected;
-            updatePreview();
-          });
+        modal.querySelectorAll(".cs-mw-check-host").forEach((host) => {
+          const mwId = host.getAttribute("data-mw-id") || "";
+          const card = host.closest(".cs-mw-checkbox-card");
+          uiControllers.push(
+            cs.ui.renderCheckbox(host, {
+              size: "sm",
+              checked: serviceState.middlewares.includes(mwId),
+              onChange: (checked) => {
+                if (checked) {
+                  if (!serviceState.middlewares.includes(mwId)) serviceState.middlewares.push(mwId);
+                  card?.classList.add("selected");
+                } else {
+                  serviceState.middlewares = serviceState.middlewares.filter((m) => m !== mwId);
+                  card?.classList.remove("selected");
+                }
+                updatePreview();
+              }
+            })
+          );
         });
       } else {
         const bpCards = modal.querySelectorAll("[data-bp-type]");
@@ -2650,31 +2598,37 @@ ${cidrLines}
           blueprintName = bpNameInput.value.trim().toLowerCase().replace(/[^a-z0-9\-]/g, "-");
           updatePreview();
         });
+        modal.querySelectorAll(".cs-bp-checkbox-host").forEach((host) => {
+          const key = host.getAttribute("data-field-key") || "";
+          const label = host.getAttribute("data-field-label") || key;
+          if (!key) return;
+          uiControllers.push(
+            cs.ui.renderCheckbox(host, {
+              size: "sm",
+              checked: Boolean(blueprintParams[key]),
+              label,
+              onChange: (checked) => {
+                blueprintParams[key] = checked;
+                updatePreview();
+              }
+            })
+          );
+        });
         const fieldInputs = modal.querySelectorAll(".cs-bp-field");
         fieldInputs.forEach((el) => {
           const key = el.getAttribute("data-field-key");
           if (!key) return;
-          el.addEventListener("input", () => {
-            if (el.type === "checkbox") {
-              blueprintParams[key] = el.checked;
-            } else {
-              blueprintParams[key] = el.value;
-            }
+          const sync = () => {
+            blueprintParams[key] = el.value;
             updatePreview();
-          });
-          el.addEventListener("change", () => {
-            if (el.type === "checkbox") {
-              blueprintParams[key] = el.checked;
-            } else {
-              blueprintParams[key] = el.value;
-            }
-            updatePreview();
-          });
+          };
+          el.addEventListener("input", sync);
+          el.addEventListener("change", sync);
         });
       }
-      const submitBtn = modal.querySelector("#cs-wizard-submit-btn");
+      const submitBtn = modalCtrl.footerEl.querySelector("#cs-wizard-submit-btn");
       submitBtn?.addEventListener("click", async () => {
-        const cs = window.ConfigStudio;
+        const cs2 = window.ConfigStudio;
         if (currentMode === "service") {
           if (!serviceState.name) {
             alert("\u041F\u043E\u0436\u0430\u043B\u0443\u0439\u0441\u0442\u0430, \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u0438\u043C\u044F \u0441\u0435\u0440\u0432\u0438\u0441\u0430");
@@ -2685,11 +2639,11 @@ ${cidrLines}
           const targetPath = getTargetServiceFilename(serviceState.rulesSubdir, serviceState.name);
           const yamlContent = generateServiceYaml(serviceState);
           try {
-            if (cs?.createFile) {
-              await cs.createFile(targetPath, yamlContent);
-              await cs.refreshFiles?.();
+            if (cs2?.createFile) {
+              await cs2.createFile(targetPath, yamlContent);
+              await cs2.refreshFiles?.();
               await indexer.scanWorkspace();
-              cs.showNotification?.(`\u0421\u0435\u0440\u0432\u0438\u0441 '${serviceState.name}' \u0443\u0441\u043F\u0435\u0448\u043D\u043E \u0441\u043E\u0437\u0434\u0430\u043D \u0432 ${targetPath}`, "success");
+              cs2.showNotification?.(`\u0421\u0435\u0440\u0432\u0438\u0441 '${serviceState.name}' \u0443\u0441\u043F\u0435\u0448\u043D\u043E \u0441\u043E\u0437\u0434\u0430\u043D \u0432 ${targetPath}`, "success");
             } else {
               await fetch("/api/fs/file", {
                 method: "POST",
@@ -2697,7 +2651,7 @@ ${cidrLines}
                 body: JSON.stringify({ path: targetPath, content: yamlContent })
               });
               await indexer.scanWorkspace();
-              cs?.openFile?.(targetPath, { line: 1, highlight: true });
+              cs2?.openFile?.(targetPath, { line: 1, highlight: true });
             }
             close();
             if (onCreated) onCreated(targetPath);
@@ -2716,11 +2670,11 @@ ${cidrLines}
           const targetPath = getTargetMiddlewareFilename(serviceState.rulesSubdir, blueprintName);
           const yamlContent = generateMiddlewareYaml(selectedBlueprintType, blueprintName, blueprintParams);
           try {
-            if (cs?.createFile) {
-              await cs.createFile(targetPath, yamlContent);
-              await cs.refreshFiles?.();
+            if (cs2?.createFile) {
+              await cs2.createFile(targetPath, yamlContent);
+              await cs2.refreshFiles?.();
               await indexer.scanWorkspace();
-              cs.showNotification?.(`Middleware '${blueprintName}' \u0443\u0441\u043F\u0435\u0448\u043D\u043E \u0441\u043E\u0437\u0434\u0430\u043D \u0432 ${targetPath}`, "success");
+              cs2.showNotification?.(`Middleware '${blueprintName}' \u0443\u0441\u043F\u0435\u0448\u043D\u043E \u0441\u043E\u0437\u0434\u0430\u043D \u0432 ${targetPath}`, "success");
             } else {
               await fetch("/api/fs/file", {
                 method: "POST",
@@ -2728,7 +2682,7 @@ ${cidrLines}
                 body: JSON.stringify({ path: targetPath, content: yamlContent })
               });
               await indexer.scanWorkspace();
-              cs?.openFile?.(targetPath, { line: 1, highlight: true });
+              cs2?.openFile?.(targetPath, { line: 1, highlight: true });
             }
             close();
             if (onCreated) onCreated(targetPath);
@@ -2740,15 +2694,6 @@ ${cidrLines}
         }
       });
     }
-    function handleKey(e) {
-      if (e.key === "Escape") {
-        document.removeEventListener("keydown", handleKey);
-        overlay.remove();
-      }
-    }
-    document.addEventListener("keydown", handleKey);
-    overlay.appendChild(modal);
-    document.body.appendChild(overlay);
     renderModal();
   }
   function getTargetServiceFilename(rulesDir, name) {
