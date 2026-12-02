@@ -1233,6 +1233,17 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
   // src/ui/doctorModal.ts
   function openDoctorModal(indexer, onOpenMatrix) {
     const cs = window.ConfigStudio;
+    let issuesTableCtrl = null;
+    let runtimeErrListCtrl = null;
+    let unloadedListCtrl = null;
+    const cleanupDoctorControllers = () => {
+      issuesTableCtrl?.destroy?.();
+      issuesTableCtrl = null;
+      runtimeErrListCtrl?.destroy?.();
+      runtimeErrListCtrl = null;
+      unloadedListCtrl?.destroy?.();
+      unloadedListCtrl = null;
+    };
     const modalCtrl = cs.ui.renderModal({
       id: "cs-traefik-doctor-overlay",
       title: "Traefik Doctor & Diagnostics",
@@ -1241,7 +1252,8 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       height: "full",
       allowMaximize: true,
       showFooter: true,
-      footerJustify: "end"
+      footerJustify: "end",
+      onClose: cleanupDoctorControllers
     });
     const modal = modalCtrl.bodyEl;
     modal.className = "flex-1 flex flex-col min-h-0";
@@ -1322,42 +1334,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
               <div class="cs-clean-title">\u041E\u0448\u0438\u0431\u043E\u043A \u0446\u0435\u043B\u043E\u0441\u0442\u043D\u043E\u0441\u0442\u0438 \u043D\u0435 \u043E\u0431\u043D\u0430\u0440\u0443\u0436\u0435\u043D\u043E</div>
               <div class="cs-clean-desc">\u0412\u0441\u0435 \u0441\u0441\u044B\u043B\u043A\u0438 \u043D\u0430 middlewares (@file) \u0438 \u0431\u044D\u043A\u0435\u043D\u0434-\u0441\u0435\u0440\u0432\u0438\u0441\u044B \u0432\u0430\u043B\u0438\u0434\u043D\u044B. \u041A\u043E\u043B\u043B\u0438\u0437\u0438\u0439 Host() \u043D\u0430 \u043E\u0434\u0438\u043D\u0430\u043A\u043E\u0432\u044B\u0445 EntryPoints \u0431\u0435\u0437 \u043F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E.</div>
             </div>
-          ` : `
-            <div class="cs-doctor-issues-table-wrap">
-              <table class="cs-traefik-table">
-                <thead>
-                  <tr>
-                    <th style="width: 110px;">\u0421\u0442\u0430\u0442\u0443\u0441</th>
-                    <th style="width: 170px;">\u041A\u043E\u0434 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438</th>
-                    <th>\u041E\u043F\u0438\u0441\u0430\u043D\u0438\u0435 \u043F\u0440\u043E\u0431\u043B\u0435\u043C\u044B</th>
-                    <th style="width: 220px;">\u0424\u0430\u0439\u043B \u0438 \u0441\u0442\u0440\u043E\u043A\u0430</th>
-                    <th style="width: 80px; text-align: center;">\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${issues.map(
-        (iss) => `
-                    <tr>
-                      <td>
-                        <span class="cs-traefik-issue-badge ${iss.severity === "error" ? "cs-issue-err" : "cs-issue-warn"}">
-                          ${iss.severity.toUpperCase()}
-                        </span>
-                      </td>
-                      <td><code>${iss.code}</code></td>
-                      <td>${escapeHtml(iss.message)}</td>
-                      <td><code class="cs-traefik-file-link">${escapeHtml(iss.file)}:${iss.line}</code></td>
-                      <td style="text-align: center;">
-                        <button class="cs-traefik-jump-btn" data-jump-file="${escapeHtml(iss.file)}" data-jump-line="${iss.line}">
-                          \u041F\u0435\u0440\u0435\u0439\u0442\u0438
-                        </button>
-                      </td>
-                    </tr>
-                  `
-      ).join("")}
-                </tbody>
-              </table>
-            </div>
-          `}
+          ` : `<div id="cs-doctor-issues-table-host"></div>`}
         </div>
 
         <!-- Section 2: Runtime Diagnostics (REST API & Remote SSH Exec) -->
@@ -1422,18 +1399,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
               ${apiStatus.runtimeErrors.length > 0 ? `
                 <div class="cs-runtime-errors-alert">
                   <div class="cs-alert-title">\u041E\u0431\u043D\u0430\u0440\u0443\u0436\u0435\u043D\u044B \u043E\u0448\u0438\u0431\u043A\u0438 \u0440\u0430\u043D\u0442\u0430\u0439\u043C\u0430 Traefik (${apiStatus.runtimeErrors.length}):</div>
-                  <ul class="cs-alert-list">
-                    ${apiStatus.runtimeErrors.map(
-        (err) => `
-                      <li>
-                        <strong>[${err.type.toUpperCase()}] ${escapeHtml(err.name)}</strong> (\u0441\u0442\u0430\u0442\u0443\u0441: ${escapeHtml(
-          err.status
-        )}):
-                        ${escapeHtml(err.errors?.join("; ") || "\u041E\u0442\u043A\u043B\u044E\u0447\u0435\u043D \u0438\u043B\u0438 \u0441\u043E\u0434\u0435\u0440\u0436\u0438\u0442 \u043E\u0448\u0438\u0431\u043A\u0443 \u043A\u043E\u043C\u043F\u0438\u043B\u044F\u0446\u0438\u0438")}
-                      </li>
-                    `
-      ).join("")}
-                  </ul>
+                  <div id="cs-doctor-runtime-errors-host"></div>
                 </div>
               ` : `
                 <div class="cs-runtime-ok-alert">
@@ -1444,9 +1410,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
               ${apiStatus.unloadedConfigs.length > 0 ? `
                 <div class="cs-runtime-warn-alert">
                   <div class="cs-alert-title">\u041D\u0435\u0441\u043E\u043E\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0438\u044F \u0444\u0430\u0439\u043B\u043E\u0432 \u0438 \u0440\u0430\u043D\u0442\u0430\u0439\u043C\u0430 (${apiStatus.unloadedConfigs.length}):</div>
-                  <ul class="cs-alert-list">
-                    ${apiStatus.unloadedConfigs.map((u) => `<li>${escapeHtml(u)}</li>`).join("")}
-                  </ul>
+                  <div id="cs-doctor-unloaded-host"></div>
                 </div>
               ` : ""}
             ` : `
@@ -1537,6 +1501,101 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
         </button>
       </div>
     `;
+      cleanupDoctorControllers();
+      const issuesHost = modal.querySelector("#cs-doctor-issues-table-host");
+      if (issuesHost && issues.length > 0) {
+        issuesTableCtrl = cs2.ui.renderTable(issuesHost, {
+          dense: true,
+          maxHeight: "36vh",
+          rowKey: (iss, idx) => `${iss.code}:${iss.file}:${iss.line}:${idx}`,
+          columns: [
+            {
+              key: "severity",
+              label: "\u0421\u0442\u0430\u0442\u0443\u0441",
+              width: "100px",
+              sortable: true,
+              render: (iss) => ({
+                badge: {
+                  text: iss.severity.toUpperCase(),
+                  variant: iss.severity === "error" ? "error" : "warning",
+                  size: "sm"
+                }
+              })
+            },
+            {
+              key: "code",
+              label: "\u041A\u043E\u0434 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438",
+              width: "170px",
+              sortable: true,
+              render: (iss) => ({ html: `<code>${escapeHtml(iss.code)}</code>` })
+            },
+            {
+              key: "message",
+              label: "\u041E\u043F\u0438\u0441\u0430\u043D\u0438\u0435 \u043F\u0440\u043E\u0431\u043B\u0435\u043C\u044B",
+              render: (iss) => iss.message
+            },
+            {
+              key: "file",
+              label: "\u0424\u0430\u0439\u043B \u0438 \u0441\u0442\u0440\u043E\u043A\u0430",
+              width: "220px",
+              hideBelow: "md",
+              render: (iss) => ({
+                html: `<code class="cs-traefik-file-link">${escapeHtml(iss.file)}:${iss.line}</code>`
+              })
+            },
+            {
+              key: "actions",
+              label: "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435",
+              width: "90px",
+              align: "center",
+              render: (iss) => ({
+                actions: [
+                  {
+                    label: "\u041F\u0435\u0440\u0435\u0439\u0442\u0438",
+                    variant: "secondary",
+                    size: "xs",
+                    onClick: () => {
+                      if (cs2?.openFile) {
+                        cs2.openFile(iss.file, { line: Number(iss.line) || 1, highlight: true });
+                        modalCtrl.close();
+                      }
+                    }
+                  }
+                ]
+              })
+            }
+          ],
+          data: issues
+        });
+      }
+      const runtimeErrHost = modal.querySelector("#cs-doctor-runtime-errors-host");
+      if (runtimeErrHost && apiStatus.runtimeErrors.length > 0) {
+        runtimeErrListCtrl = cs2.ui.renderList(runtimeErrHost, {
+          variant: "cards",
+          dense: true,
+          scrollable: true,
+          maxHeight: "200px",
+          items: apiStatus.runtimeErrors.map((err) => ({
+            tone: "error",
+            title: `[${err.type.toUpperCase()}] ${err.name}`,
+            badges: [{ text: err.status || "disabled", variant: "error", size: "xs" }],
+            subtitle: err.errors?.join("; ") || "\u041E\u0442\u043A\u043B\u044E\u0447\u0435\u043D \u0438\u043B\u0438 \u0441\u043E\u0434\u0435\u0440\u0436\u0438\u0442 \u043E\u0448\u0438\u0431\u043A\u0443 \u043A\u043E\u043C\u043F\u0438\u043B\u044F\u0446\u0438\u0438"
+          }))
+        });
+      }
+      const unloadedHost = modal.querySelector("#cs-doctor-unloaded-host");
+      if (unloadedHost && apiStatus.unloadedConfigs.length > 0) {
+        unloadedListCtrl = cs2.ui.renderList(unloadedHost, {
+          variant: "rows",
+          dense: true,
+          scrollable: true,
+          maxHeight: "160px",
+          items: apiStatus.unloadedConfigs.map((u) => ({
+            tone: "warning",
+            title: u
+          }))
+        });
+      }
       bindEvents();
     }
     function bindEvents() {
@@ -1618,17 +1677,6 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
         const dashboardUrl = `${url}/dashboard/`;
         window.open(dashboardUrl, "_blank");
       });
-      const jumpBtns = modal.querySelectorAll("[data-jump-file]");
-      jumpBtns.forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const filePath = btn.getAttribute("data-jump-file");
-          const line = Number(btn.getAttribute("data-jump-line")) || 1;
-          if (filePath && cs2?.openFile) {
-            cs2.openFile(filePath, { line, highlight: true });
-            close();
-          }
-        });
-      });
     }
     render();
   }
@@ -1641,6 +1689,8 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
   function openMatrixModal(indexer, onOpenWizard, onOpenDoctor) {
     const cs = window.ConfigStudio;
     let isAlive = true;
+    let tableCtrl = null;
+    let issuesListCtrl = null;
     const modalCtrl = cs.ui.renderModal({
       id: "cs-traefik-matrix-overlay",
       title: "\u041C\u0430\u0442\u0440\u0438\u0446\u0430 \u043F\u0440\u0430\u0432\u0438\u043B Traefik",
@@ -1648,9 +1698,13 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       size: "xxl",
       height: "full",
       allowMaximize: true,
-      orientation: "both",
+      scrollable: false,
       onClose: () => {
         isAlive = false;
+        tableCtrl?.destroy?.();
+        tableCtrl = null;
+        issuesListCtrl?.destroy?.();
+        issuesListCtrl = null;
       }
     });
     const modal = modalCtrl.bodyEl;
@@ -1742,130 +1796,192 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
             </svg>
             \u041E\u0431\u043D\u0430\u0440\u0443\u0436\u0435\u043D\u043E \u043F\u0440\u043E\u0431\u043B\u0435\u043C: ${issues.length}
           </div>
-          <div class="cs-traefik-issues-list">
-            ${issues.map(
-        (issue) => `
-              <div class="cs-traefik-issue-item ${issue.severity}" data-file="${escapeHtml2(issue.file)}" data-line="${issue.line}">
-                <span class="cs-traefik-issue-badge">${issue.code}</span>
-                <span class="cs-traefik-issue-msg">${escapeHtml2(issue.message)}</span>
-                <span class="cs-traefik-issue-link">\u041F\u0435\u0440\u0435\u0439\u0442\u0438 \u0432 ${getBasename(issue.file)}:${issue.line} &rarr;</span>
-              </div>
-            `
-      ).join("")}
-          </div>
+          <div id="cs-traefik-issues-host"></div>
         </div>
       ` : ""}
 
       <!-- Routers & Services Table -->
-      <div class="cs-traefik-table-wrap">
-        <table class="cs-traefik-table" id="cs-traefik-matrix-table">
-          <thead>
-            <tr>
-              <th>\u0421\u0442\u0430\u0442\u0443\u0441</th>
-              <th>\u041C\u0430\u0440\u0448\u0440\u0443\u0442\u0438\u0437\u0430\u0442\u043E\u0440 & \u0424\u0430\u0439\u043B</th>
-              <th>\u0425\u043E\u0441\u0442 / \u041F\u0440\u0430\u0432\u0438\u043B\u043E</th>
-              <th>EntryPoints</th>
-              <th>TLS</th>
-              <th>\u0411\u044D\u043A\u0435\u043D\u0434 (Service)</th>
-              <th>Middlewares</th>
-              <th>\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435</th>
-            </tr>
-          </thead>
-          <tbody id="cs-traefik-table-body">
-            ${renderRows(routers, index)}
-          </tbody>
-        </table>
-      </div>
+      <div id="cs-traefik-table-host" class="flex-1 min-h-0 px-4 pb-4"></div>
     `;
-      bindEvents();
-    }
-    function renderRows(routers, index, searchQuery = "", filterMode = "all") {
-      const query = searchQuery.toLowerCase().trim();
-      const filtered = routers.filter((r) => {
-        if (filterMode === "tls" && !r.tls) return false;
-        if (filterMode === "issues") {
-          const hasIssue = index.issues?.some((i) => i.file === r.file && (i.line === r.line || i.message.includes(r.id)));
-          if (!hasIssue) return false;
-        }
-        if (!query) return true;
-        return r.id.toLowerCase().includes(query) || r.host && r.host.toLowerCase().includes(query) || r.rule.toLowerCase().includes(query) || r.service.toLowerCase().includes(query) || r.file.toLowerCase().includes(query) || r.middlewares.some((m) => m.toLowerCase().includes(query));
-      });
-      if (filtered.length === 0) {
-        return `
-        <tr>
-          <td colspan="8" class="cs-traefik-empty">
-            \u041C\u0430\u0440\u0448\u0440\u0443\u0442\u0438\u0437\u0430\u0442\u043E\u0440\u044B \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u044B
-          </td>
-        </tr>
-      `;
-      }
-      return filtered.map((r) => {
-        const svc = index.services.get(r.service.replace(/@file$/, ""));
-        const backendUrls = svc?.servers?.join(", ") || "\u2014";
-        const mwBadges = r.middlewares.map((mw) => {
-          const clean = mw.replace(/@file$/, "");
-          const exists = index.middlewares.has(clean);
-          const mwDef = index.middlewares.get(clean);
-          const title = exists ? `${clean} (${mwDef?.summary || mwDef?.type})` : `\u041E\u0428\u0418\u0411\u041A\u0410: Middleware '${clean}' \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D \u0432 \u043F\u0440\u0430\u0432\u0438\u043B\u0430\u0445!`;
-          return `
-            <span class="cs-traefik-mw-badge ${exists ? "valid" : "invalid"}" title="${escapeHtml2(title)}" data-mw="${escapeHtml2(mw)}" data-file="${escapeHtml2(r.file)}" data-line="${r.middlewareLines?.[mw] || r.line}">
-              ${escapeHtml2(clean)}
-              ${!exists ? '<span class="cs-mw-broken">\u2716</span>' : ""}
-            </span>
-          `;
+      const issuesHost = modal.querySelector("#cs-traefik-issues-host");
+      issuesListCtrl?.destroy?.();
+      issuesListCtrl = null;
+      if (issuesHost && index.issues.length > 0) {
+        issuesListCtrl = cs.ui.renderList(issuesHost, {
+          variant: "rows",
+          dense: true,
+          scrollable: true,
+          maxHeight: "110px",
+          items: index.issues.map((iss) => ({
+            tone: iss.severity === "error" ? "error" : "warning",
+            interactive: true,
+            leading: {
+              badge: {
+                text: iss.code,
+                variant: iss.severity === "error" ? "error" : "warning",
+                size: "xs"
+              }
+            },
+            title: iss.message,
+            actions: [
+              {
+                label: `${getBasename(iss.file)}:${iss.line}`,
+                variant: "ghost",
+                size: "xs",
+                onClick: () => {
+                  cs.openFile?.(iss.file, { line: iss.line, highlight: true });
+                  closeModal();
+                }
+              }
+            ],
+            onClick: () => {
+              cs.openFile?.(iss.file, { line: iss.line, highlight: true });
+              closeModal();
+            }
+          }))
         });
-        const routerIssues = index.issues?.filter((i) => i.file === r.file && (i.line === r.line || i.message.includes(r.id))) || [];
-        const statusClass = routerIssues.length > 0 ? routerIssues.some((i) => i.severity === "error") ? "error" : "warn" : "ok";
-        return `
-          <tr class="cs-traefik-row" data-file="${escapeHtml2(r.file)}" data-line="${r.line}">
-            <td>
-              <span class="cs-traefik-status-dot ${statusClass}" title="${statusClass === "ok" ? "\u0412\u0430\u043B\u0438\u0434\u0435\u043D" : "\u0415\u0441\u0442\u044C \u043F\u0440\u043E\u0431\u043B\u0435\u043C\u044B"}"></span>
-            </td>
-            <td>
-              <div class="cs-traefik-cell-main">
-                <span class="cs-traefik-router-name">${escapeHtml2(r.id)}</span>
-                <span class="cs-traefik-file-link" data-file="${escapeHtml2(r.file)}" data-line="${r.line}">
-                  ${getBasename(r.file)}:${r.line}
-                </span>
-              </div>
-            </td>
-            <td>
-              <div class="cs-traefik-cell-host" title="${escapeHtml2(r.rule)}">
-                ${r.host ? `<span class="cs-traefik-host-text">${escapeHtml2(r.host)}</span>` : `<code class="cs-traefik-rule-code">${escapeHtml2(r.rule)}</code>`}
-              </div>
-            </td>
-            <td>
-              ${r.entryPoints.map((ep) => `<span class="cs-traefik-ep-badge">${escapeHtml2(ep)}</span>`).join(" ") || '<span class="cs-muted">\u2014</span>'}
-            </td>
-            <td>
-              ${r.tls ? `<span class="cs-traefik-tls-badge" title="TLS Resolver: ${r.certResolver || "Default"}">
-                      <svg width="11" height="11" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                      ${r.certResolver || "TLS"}
-                    </span>` : `<span class="cs-traefik-http-badge">HTTP</span>`}
-            </td>
-            <td>
-              <div class="cs-traefik-backend-cell">
-                <span class="cs-traefik-svc-name" title="${svc ? `${getBasename(svc.file)}:${svc.line}` : "\u041D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D"}" data-file="${escapeHtml2(svc?.file || r.file)}" data-line="${svc?.line || r.serviceLine || r.line}">
+      }
+      const filterRouters = (searchQuery = "", filterMode = "all") => {
+        const query = searchQuery.toLowerCase().trim();
+        return routers.filter((r) => {
+          if (filterMode === "tls" && !r.tls) return false;
+          if (filterMode === "issues") {
+            const hasIssue = index.issues?.some(
+              (i) => i.file === r.file && (i.line === r.line || i.message.includes(r.id))
+            );
+            if (!hasIssue) return false;
+          }
+          if (!query) return true;
+          return r.id.toLowerCase().includes(query) || r.host && r.host.toLowerCase().includes(query) || r.rule.toLowerCase().includes(query) || r.service.toLowerCase().includes(query) || r.file.toLowerCase().includes(query) || r.middlewares.some((m) => m.toLowerCase().includes(query));
+        });
+      };
+      const tableHost = modal.querySelector("#cs-traefik-table-host");
+      tableCtrl?.destroy?.();
+      tableCtrl = cs.ui.renderTable(tableHost, {
+        rowKey: (r) => `${r.file}:${r.line}:${r.id}`,
+        dense: true,
+        fillHeight: true,
+        emptyTitle: "\u041C\u0430\u0440\u0448\u0440\u0443\u0442\u0438\u0437\u0430\u0442\u043E\u0440\u044B \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u044B",
+        afterRender: () => attachJumpHandlers(),
+        columns: [
+          {
+            key: "status",
+            label: "\u0421\u0442\u0430\u0442\u0443\u0441",
+            width: "60px",
+            align: "center",
+            render: (r) => {
+              const routerIssues = index.issues?.filter((i) => i.file === r.file && (i.line === r.line || i.message.includes(r.id))) || [];
+              const dotStatus = routerIssues.length > 0 ? routerIssues.some((i) => i.severity === "error") ? "error" : "warning" : "online";
+              return {
+                statusDot: {
+                  status: dotStatus,
+                  title: dotStatus === "online" ? "\u0412\u0430\u043B\u0438\u0434\u0435\u043D" : "\u0415\u0441\u0442\u044C \u043F\u0440\u043E\u0431\u043B\u0435\u043C\u044B"
+                }
+              };
+            }
+          },
+          {
+            key: "id",
+            label: "\u041C\u0430\u0440\u0448\u0440\u0443\u0442\u0438\u0437\u0430\u0442\u043E\u0440 & \u0424\u0430\u0439\u043B",
+            sortable: true,
+            sortValue: (r) => r.id,
+            render: (r) => ({
+              html: `<div class="cs-traefik-cell-main">
+              <span class="cs-traefik-router-name">${escapeHtml2(r.id)}</span>
+              <span class="cs-traefik-file-link" data-file="${escapeHtml2(r.file)}" data-line="${r.line}">
+                ${escapeHtml2(getBasename(r.file))}:${r.line}
+              </span>
+            </div>`
+            })
+          },
+          {
+            key: "rule",
+            label: "\u0425\u043E\u0441\u0442 / \u041F\u0440\u0430\u0432\u0438\u043B\u043E",
+            sortable: true,
+            sortValue: (r) => r.host || r.rule,
+            render: (r) => ({
+              html: `<div class="cs-traefik-cell-host" title="${escapeHtml2(r.rule)}">
+              ${r.host ? `<span class="cs-traefik-host-text">${escapeHtml2(r.host)}</span>` : `<code class="cs-traefik-rule-code">${escapeHtml2(r.rule)}</code>`}
+            </div>`
+            })
+          },
+          {
+            key: "entryPoints",
+            label: "EntryPoints",
+            hideBelow: "sm",
+            render: (r) => ({
+              html: r.entryPoints.map((ep) => `<span class="cs-traefik-ep-badge">${escapeHtml2(ep)}</span>`).join(" ") || "\u2014"
+            })
+          },
+          {
+            key: "tls",
+            label: "TLS",
+            sortable: true,
+            sortValue: (r) => r.tls ? r.certResolver || "TLS" : "HTTP",
+            render: (r) => ({
+              badge: r.tls ? { text: r.certResolver || "TLS", variant: "success", size: "sm" } : { text: "HTTP", variant: "neutral", size: "sm" }
+            })
+          },
+          {
+            key: "service",
+            label: "\u0411\u044D\u043A\u0435\u043D\u0434 (Service)",
+            sortable: true,
+            sortValue: (r) => r.service,
+            render: (r) => {
+              const svc = index.services.get(r.service.replace(/@file$/, ""));
+              const backendUrls = svc?.servers?.join(", ") || "\u2014";
+              return {
+                html: `<div class="cs-traefik-backend-cell">
+                <span class="cs-traefik-svc-name" title="${svc ? `${escapeHtml2(getBasename(svc.file))}:${svc.line}` : "\u041D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D"}" data-file="${escapeHtml2(svc?.file || r.file)}" data-line="${svc?.line || r.serviceLine || r.line}">
                   ${escapeHtml2(r.service)}
                 </span>
                 <span class="cs-traefik-backend-url" title="${escapeHtml2(backendUrls)}">${escapeHtml2(backendUrls)}</span>
-              </div>
-            </td>
-            <td>
-              <div class="cs-traefik-mw-list">
-                ${mwBadges.length > 0 ? mwBadges.join("") : '<span class="cs-muted">\u2014</span>'}
-              </div>
-            </td>
-            <td>
-              <button class="cs-traefik-jump-btn" data-file="${escapeHtml2(r.file)}" data-line="${r.line}">
-                \u041E\u0442\u043A\u0440\u044B\u0442\u044C &rarr;
-              </button>
-            </td>
-          </tr>
-        `;
-      }).join("");
+              </div>`
+              };
+            }
+          },
+          {
+            key: "middlewares",
+            label: "Middlewares",
+            hideBelow: "md",
+            render: (r) => {
+              if (r.middlewares.length === 0) return "\u2014";
+              const mwBadges = r.middlewares.map((mw) => {
+                const clean = mw.replace(/@file$/, "");
+                const exists = index.middlewares.has(clean);
+                const mwDef = index.middlewares.get(clean);
+                const title = exists ? `${clean} (${mwDef?.summary || mwDef?.type})` : `\u041E\u0428\u0418\u0411\u041A\u0410: Middleware '${clean}' \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D \u0432 \u043F\u0440\u0430\u0432\u0438\u043B\u0430\u0445!`;
+                return `<span class="cs-traefik-mw-badge ${exists ? "valid" : "invalid"}" title="${escapeHtml2(title)}" data-mw="${escapeHtml2(mw)}" data-file="${escapeHtml2(r.file)}" data-line="${r.middlewareLines?.[mw] || r.line}">
+                ${escapeHtml2(clean)}${!exists ? '<span class="cs-mw-broken">\u2716</span>' : ""}
+              </span>`;
+              });
+              return { html: `<div class="cs-traefik-mw-list">${mwBadges.join("")}</div>` };
+            }
+          },
+          {
+            key: "actions",
+            label: "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435",
+            align: "right",
+            render: (r) => ({
+              actions: [
+                {
+                  label: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u2192",
+                  variant: "secondary",
+                  size: "xs",
+                  onClick: () => {
+                    cs.openFile?.(r.file, { line: r.line, highlight: true });
+                    closeModal();
+                  }
+                }
+              ]
+            })
+          }
+        ],
+        data: filterRouters()
+      });
+      bindEvents(filterRouters);
     }
-    function bindEvents() {
+    function bindEvents(filterRouters) {
       const doctorBtn = modalCtrl.headerActionsEl.querySelector("#cs-traefik-btn-doctor");
       doctorBtn?.addEventListener("click", () => {
         closeModal();
@@ -1886,13 +2002,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       const filterTabs = modal.querySelectorAll(".cs-traefik-filter-tab");
       let currentFilter = "all";
       function updateTable() {
-        const index = indexer.getIndex();
-        if (!index) return;
-        const tbody = modal.querySelector("#cs-traefik-table-body");
-        if (tbody) {
-          tbody.innerHTML = renderRows(Array.from(index.routers.values()), index, searchInput?.value || "", currentFilter);
-          attachJumpHandlers();
-        }
+        tableCtrl?.setRows?.(filterRouters(searchInput?.value || "", currentFilter));
       }
       searchInput?.addEventListener("input", updateTable);
       filterTabs.forEach((tab) => {
@@ -1903,7 +2013,6 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
           updateTable();
         });
       });
-      attachJumpHandlers();
     }
     function attachJumpHandlers() {
       modal.querySelectorAll("[data-file]").forEach((el) => {

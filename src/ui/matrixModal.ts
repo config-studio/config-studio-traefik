@@ -8,6 +8,8 @@ export function openMatrixModal(
 ) {
   const cs = (window as any).ConfigStudio;
   let isAlive = true;
+  let tableCtrl: any = null;
+  let issuesListCtrl: any = null;
 
   const modalCtrl = cs.ui.renderModal({
     id: 'cs-traefik-matrix-overlay',
@@ -16,9 +18,13 @@ export function openMatrixModal(
     size: 'xxl',
     height: 'full',
     allowMaximize: true,
-    orientation: 'both',
+    scrollable: false,
     onClose: () => {
       isAlive = false;
+      tableCtrl?.destroy?.();
+      tableCtrl = null;
+      issuesListCtrl?.destroy?.();
+      issuesListCtrl = null;
     },
   });
 
@@ -118,159 +124,222 @@ export function openMatrixModal(
             </svg>
             Обнаружено проблем: ${issues.length}
           </div>
-          <div class="cs-traefik-issues-list">
-            ${issues
-              .map(
-                (issue) => `
-              <div class="cs-traefik-issue-item ${issue.severity}" data-file="${escapeHtml(issue.file)}" data-line="${issue.line}">
-                <span class="cs-traefik-issue-badge">${issue.code}</span>
-                <span class="cs-traefik-issue-msg">${escapeHtml(issue.message)}</span>
-                <span class="cs-traefik-issue-link">Перейти в ${getBasename(issue.file)}:${issue.line} &rarr;</span>
-              </div>
-            `
-              )
-              .join('')}
-          </div>
+          <div id="cs-traefik-issues-host"></div>
         </div>
       `
           : ''
       }
 
       <!-- Routers & Services Table -->
-      <div class="cs-traefik-table-wrap">
-        <table class="cs-traefik-table" id="cs-traefik-matrix-table">
-          <thead>
-            <tr>
-              <th>Статус</th>
-              <th>Маршрутизатор & Файл</th>
-              <th>Хост / Правило</th>
-              <th>EntryPoints</th>
-              <th>TLS</th>
-              <th>Бэкенд (Service)</th>
-              <th>Middlewares</th>
-              <th>Действие</th>
-            </tr>
-          </thead>
-          <tbody id="cs-traefik-table-body">
-            ${renderRows(routers, index)}
-          </tbody>
-        </table>
-      </div>
+      <div id="cs-traefik-table-host" class="flex-1 min-h-0 px-4 pb-4"></div>
     `;
 
-    bindEvents();
-  }
-
-  function renderRows(routers: TraefikRouter[], index: any, searchQuery = '', filterMode = 'all'): string {
-    const query = searchQuery.toLowerCase().trim();
-
-    const filtered = routers.filter((r) => {
-      if (filterMode === 'tls' && !r.tls) return false;
-      if (filterMode === 'issues') {
-        const hasIssue = index.issues?.some((i: any) => i.file === r.file && (i.line === r.line || i.message.includes(r.id)));
-        if (!hasIssue) return false;
-      }
-      if (!query) return true;
-      return (
-        r.id.toLowerCase().includes(query) ||
-        (r.host && r.host.toLowerCase().includes(query)) ||
-        r.rule.toLowerCase().includes(query) ||
-        r.service.toLowerCase().includes(query) ||
-        r.file.toLowerCase().includes(query) ||
-        r.middlewares.some((m) => m.toLowerCase().includes(query))
-      );
-    });
-
-    if (filtered.length === 0) {
-      return `
-        <tr>
-          <td colspan="8" class="cs-traefik-empty">
-            Маршрутизаторы не найдены
-          </td>
-        </tr>
-      `;
+    const issuesHost = modal.querySelector('#cs-traefik-issues-host') as HTMLElement | null;
+    issuesListCtrl?.destroy?.();
+    issuesListCtrl = null;
+    if (issuesHost && index.issues.length > 0) {
+      issuesListCtrl = cs.ui.renderList(issuesHost, {
+        variant: 'rows',
+        dense: true,
+        scrollable: true,
+        maxHeight: '110px',
+        items: index.issues.map((iss: any) => ({
+          tone: iss.severity === 'error' ? 'error' : 'warning',
+          interactive: true,
+          leading: {
+            badge: {
+              text: iss.code,
+              variant: iss.severity === 'error' ? 'error' : 'warning',
+              size: 'xs',
+            },
+          },
+          title: iss.message,
+          actions: [
+            {
+              label: `${getBasename(iss.file)}:${iss.line}`,
+              variant: 'ghost',
+              size: 'xs',
+              onClick: () => {
+                cs.openFile?.(iss.file, { line: iss.line, highlight: true });
+                closeModal();
+              },
+            },
+          ],
+          onClick: () => {
+            cs.openFile?.(iss.file, { line: iss.line, highlight: true });
+            closeModal();
+          },
+        })),
+      });
     }
 
-    return filtered
-      .map((r) => {
-        const svc = index.services.get(r.service.replace(/@file$/, ''));
-        const backendUrls = svc?.servers?.join(', ') || '—';
+    const filterRouters = (searchQuery = '', filterMode = 'all'): TraefikRouter[] => {
+      const query = searchQuery.toLowerCase().trim();
+      return routers.filter((r) => {
+        if (filterMode === 'tls' && !r.tls) return false;
+        if (filterMode === 'issues') {
+          const hasIssue = index.issues?.some(
+            (i: any) => i.file === r.file && (i.line === r.line || i.message.includes(r.id))
+          );
+          if (!hasIssue) return false;
+        }
+        if (!query) return true;
+        return (
+          r.id.toLowerCase().includes(query) ||
+          (r.host && r.host.toLowerCase().includes(query)) ||
+          r.rule.toLowerCase().includes(query) ||
+          r.service.toLowerCase().includes(query) ||
+          r.file.toLowerCase().includes(query) ||
+          r.middlewares.some((m) => m.toLowerCase().includes(query))
+        );
+      });
+    };
 
-        // Check for broken middleware references
-        const mwBadges = r.middlewares.map((mw) => {
-          const clean = mw.replace(/@file$/, '');
-          const exists = index.middlewares.has(clean);
-          const mwDef = index.middlewares.get(clean);
-          const title = exists ? `${clean} (${mwDef?.summary || mwDef?.type})` : `ОШИБКА: Middleware '${clean}' не найден в правилах!`;
-
-          return `
-            <span class="cs-traefik-mw-badge ${exists ? 'valid' : 'invalid'}" title="${escapeHtml(title)}" data-mw="${escapeHtml(mw)}" data-file="${escapeHtml(r.file)}" data-line="${r.middlewareLines?.[mw] || r.line}">
-              ${escapeHtml(clean)}
-              ${!exists ? '<span class="cs-mw-broken">✖</span>' : ''}
-            </span>
-          `;
-        });
-
-        // Check if this router has issues
-        const routerIssues = index.issues?.filter((i: any) => i.file === r.file && (i.line === r.line || i.message.includes(r.id))) || [];
-        const statusClass = routerIssues.length > 0 ? (routerIssues.some((i: any) => i.severity === 'error') ? 'error' : 'warn') : 'ok';
-
-        return `
-          <tr class="cs-traefik-row" data-file="${escapeHtml(r.file)}" data-line="${r.line}">
-            <td>
-              <span class="cs-traefik-status-dot ${statusClass}" title="${statusClass === 'ok' ? 'Валиден' : 'Есть проблемы'}"></span>
-            </td>
-            <td>
-              <div class="cs-traefik-cell-main">
-                <span class="cs-traefik-router-name">${escapeHtml(r.id)}</span>
-                <span class="cs-traefik-file-link" data-file="${escapeHtml(r.file)}" data-line="${r.line}">
-                  ${getBasename(r.file)}:${r.line}
-                </span>
-              </div>
-            </td>
-            <td>
-              <div class="cs-traefik-cell-host" title="${escapeHtml(r.rule)}">
-                ${r.host ? `<span class="cs-traefik-host-text">${escapeHtml(r.host)}</span>` : `<code class="cs-traefik-rule-code">${escapeHtml(r.rule)}</code>`}
-              </div>
-            </td>
-            <td>
-              ${r.entryPoints.map((ep) => `<span class="cs-traefik-ep-badge">${escapeHtml(ep)}</span>`).join(' ') || '<span class="cs-muted">—</span>'}
-            </td>
-            <td>
+    const tableHost = modal.querySelector('#cs-traefik-table-host') as HTMLElement;
+    tableCtrl?.destroy?.();
+    tableCtrl = cs.ui.renderTable(tableHost, {
+      rowKey: (r: TraefikRouter) => `${r.file}:${r.line}:${r.id}`,
+      dense: true,
+      fillHeight: true,
+      emptyTitle: 'Маршрутизаторы не найдены',
+      afterRender: () => attachJumpHandlers(),
+      columns: [
+        {
+          key: 'status',
+          label: 'Статус',
+          width: '60px',
+          align: 'center',
+          render: (r: TraefikRouter) => {
+            const routerIssues =
+              index.issues?.filter((i: any) => i.file === r.file && (i.line === r.line || i.message.includes(r.id))) ||
+              [];
+            const dotStatus =
+              routerIssues.length > 0
+                ? routerIssues.some((i: any) => i.severity === 'error')
+                  ? 'error'
+                  : 'warning'
+                : 'online';
+            return {
+              statusDot: {
+                status: dotStatus,
+                title: dotStatus === 'online' ? 'Валиден' : 'Есть проблемы',
+              },
+            };
+          },
+        },
+        {
+          key: 'id',
+          label: 'Маршрутизатор & Файл',
+          sortable: true,
+          sortValue: (r: TraefikRouter) => r.id,
+          render: (r: TraefikRouter) => ({
+            html: `<div class="cs-traefik-cell-main">
+              <span class="cs-traefik-router-name">${escapeHtml(r.id)}</span>
+              <span class="cs-traefik-file-link" data-file="${escapeHtml(r.file)}" data-line="${r.line}">
+                ${escapeHtml(getBasename(r.file))}:${r.line}
+              </span>
+            </div>`,
+          }),
+        },
+        {
+          key: 'rule',
+          label: 'Хост / Правило',
+          sortable: true,
+          sortValue: (r: TraefikRouter) => r.host || r.rule,
+          render: (r: TraefikRouter) => ({
+            html: `<div class="cs-traefik-cell-host" title="${escapeHtml(r.rule)}">
               ${
-                r.tls
-                  ? `<span class="cs-traefik-tls-badge" title="TLS Resolver: ${r.certResolver || 'Default'}">
-                      <svg width="11" height="11" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                      ${r.certResolver || 'TLS'}
-                    </span>`
-                  : `<span class="cs-traefik-http-badge">HTTP</span>`
+                r.host
+                  ? `<span class="cs-traefik-host-text">${escapeHtml(r.host)}</span>`
+                  : `<code class="cs-traefik-rule-code">${escapeHtml(r.rule)}</code>`
               }
-            </td>
-            <td>
-              <div class="cs-traefik-backend-cell">
-                <span class="cs-traefik-svc-name" title="${svc ? `${getBasename(svc.file)}:${svc.line}` : 'Не найден'}" data-file="${escapeHtml(svc?.file || r.file)}" data-line="${svc?.line || r.serviceLine || r.line}">
+            </div>`,
+          }),
+        },
+        {
+          key: 'entryPoints',
+          label: 'EntryPoints',
+          hideBelow: 'sm',
+          render: (r: TraefikRouter) => ({
+            html: r.entryPoints.map((ep) => `<span class="cs-traefik-ep-badge">${escapeHtml(ep)}</span>`).join(' ') || '—',
+          }),
+        },
+        {
+          key: 'tls',
+          label: 'TLS',
+          sortable: true,
+          sortValue: (r: TraefikRouter) => (r.tls ? r.certResolver || 'TLS' : 'HTTP'),
+          render: (r: TraefikRouter) => ({
+            badge: r.tls
+              ? { text: r.certResolver || 'TLS', variant: 'success', size: 'sm' }
+              : { text: 'HTTP', variant: 'neutral', size: 'sm' },
+          }),
+        },
+        {
+          key: 'service',
+          label: 'Бэкенд (Service)',
+          sortable: true,
+          sortValue: (r: TraefikRouter) => r.service,
+          render: (r: TraefikRouter) => {
+            const svc = index.services.get(r.service.replace(/@file$/, ''));
+            const backendUrls = svc?.servers?.join(', ') || '—';
+            return {
+              html: `<div class="cs-traefik-backend-cell">
+                <span class="cs-traefik-svc-name" title="${svc ? `${escapeHtml(getBasename(svc.file))}:${svc.line}` : 'Не найден'}" data-file="${escapeHtml(svc?.file || r.file)}" data-line="${svc?.line || r.serviceLine || r.line}">
                   ${escapeHtml(r.service)}
                 </span>
                 <span class="cs-traefik-backend-url" title="${escapeHtml(backendUrls)}">${escapeHtml(backendUrls)}</span>
-              </div>
-            </td>
-            <td>
-              <div class="cs-traefik-mw-list">
-                ${mwBadges.length > 0 ? mwBadges.join('') : '<span class="cs-muted">—</span>'}
-              </div>
-            </td>
-            <td>
-              <button class="cs-traefik-jump-btn" data-file="${escapeHtml(r.file)}" data-line="${r.line}">
-                Открыть &rarr;
-              </button>
-            </td>
-          </tr>
-        `;
-      })
-      .join('');
+              </div>`,
+            };
+          },
+        },
+        {
+          key: 'middlewares',
+          label: 'Middlewares',
+          hideBelow: 'md',
+          render: (r: TraefikRouter) => {
+            if (r.middlewares.length === 0) return '—';
+            const mwBadges = r.middlewares.map((mw) => {
+              const clean = mw.replace(/@file$/, '');
+              const exists = index.middlewares.has(clean);
+              const mwDef = index.middlewares.get(clean);
+              const title = exists
+                ? `${clean} (${mwDef?.summary || mwDef?.type})`
+                : `ОШИБКА: Middleware '${clean}' не найден в правилах!`;
+
+              return `<span class="cs-traefik-mw-badge ${exists ? 'valid' : 'invalid'}" title="${escapeHtml(title)}" data-mw="${escapeHtml(mw)}" data-file="${escapeHtml(r.file)}" data-line="${r.middlewareLines?.[mw] || r.line}">
+                ${escapeHtml(clean)}${!exists ? '<span class="cs-mw-broken">✖</span>' : ''}
+              </span>`;
+            });
+            return { html: `<div class="cs-traefik-mw-list">${mwBadges.join('')}</div>` };
+          },
+        },
+        {
+          key: 'actions',
+          label: 'Действие',
+          align: 'right',
+          render: (r: TraefikRouter) => ({
+            actions: [
+              {
+                label: 'Открыть →',
+                variant: 'secondary',
+                size: 'xs',
+                onClick: () => {
+                  cs.openFile?.(r.file, { line: r.line, highlight: true });
+                  closeModal();
+                },
+              },
+            ],
+          }),
+        },
+      ],
+      data: filterRouters(),
+    });
+
+    bindEvents(filterRouters);
   }
 
-  function bindEvents() {
+  function bindEvents(filterRouters: (q?: string, mode?: string) => TraefikRouter[]) {
     const doctorBtn = modalCtrl.headerActionsEl.querySelector('#cs-traefik-btn-doctor');
     doctorBtn?.addEventListener('click', () => {
       closeModal();
@@ -290,19 +359,12 @@ export function openMatrixModal(
       renderContent();
     });
 
-    // Search and filter tabs
     const searchInput = modal.querySelector('#cs-traefik-search-input') as HTMLInputElement;
     const filterTabs = modal.querySelectorAll('.cs-traefik-filter-tab');
     let currentFilter = 'all';
 
     function updateTable() {
-      const index = indexer.getIndex();
-      if (!index) return;
-      const tbody = modal.querySelector('#cs-traefik-table-body');
-      if (tbody) {
-        tbody.innerHTML = renderRows(Array.from(index.routers.values()), index, searchInput?.value || '', currentFilter);
-        attachJumpHandlers();
-      }
+      tableCtrl?.setRows?.(filterRouters(searchInput?.value || '', currentFilter));
     }
 
     searchInput?.addEventListener('input', updateTable);
@@ -315,8 +377,6 @@ export function openMatrixModal(
         updateTable();
       });
     });
-
-    attachJumpHandlers();
   }
 
   function attachJumpHandlers() {

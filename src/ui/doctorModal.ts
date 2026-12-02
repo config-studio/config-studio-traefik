@@ -3,6 +3,19 @@ import { TraefikWorkspaceIndexer } from '../indexer';
 
 export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?: () => void) {
   const cs = (window as any).ConfigStudio;
+  let issuesTableCtrl: any = null;
+  let runtimeErrListCtrl: any = null;
+  let unloadedListCtrl: any = null;
+
+  const cleanupDoctorControllers = () => {
+    issuesTableCtrl?.destroy?.();
+    issuesTableCtrl = null;
+    runtimeErrListCtrl?.destroy?.();
+    runtimeErrListCtrl = null;
+    unloadedListCtrl?.destroy?.();
+    unloadedListCtrl = null;
+  };
+
   const modalCtrl = cs.ui.renderModal({
     id: 'cs-traefik-doctor-overlay',
     title: 'Traefik Doctor & Diagnostics',
@@ -12,6 +25,7 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
     allowMaximize: true,
     showFooter: true,
     footerJustify: 'end',
+    onClose: cleanupDoctorControllers,
   });
   const modal = modalCtrl.bodyEl;
   modal.className = 'flex-1 flex flex-col min-h-0';
@@ -100,44 +114,7 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
               <div class="cs-clean-desc">Все ссылки на middlewares (@file) и бэкенд-сервисы валидны. Коллизий Host() на одинаковых EntryPoints без приоритета не найдено.</div>
             </div>
           `
-              : `
-            <div class="cs-doctor-issues-table-wrap">
-              <table class="cs-traefik-table">
-                <thead>
-                  <tr>
-                    <th style="width: 110px;">Статус</th>
-                    <th style="width: 170px;">Код проверки</th>
-                    <th>Описание проблемы</th>
-                    <th style="width: 220px;">Файл и строка</th>
-                    <th style="width: 80px; text-align: center;">Действие</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${issues
-                    .map(
-                      (iss) => `
-                    <tr>
-                      <td>
-                        <span class="cs-traefik-issue-badge ${iss.severity === 'error' ? 'cs-issue-err' : 'cs-issue-warn'}">
-                          ${iss.severity.toUpperCase()}
-                        </span>
-                      </td>
-                      <td><code>${iss.code}</code></td>
-                      <td>${escapeHtml(iss.message)}</td>
-                      <td><code class="cs-traefik-file-link">${escapeHtml(iss.file)}:${iss.line}</code></td>
-                      <td style="text-align: center;">
-                        <button class="cs-traefik-jump-btn" data-jump-file="${escapeHtml(iss.file)}" data-jump-line="${iss.line}">
-                          Перейти
-                        </button>
-                      </td>
-                    </tr>
-                  `
-                    )
-                    .join('')}
-                </tbody>
-              </table>
-            </div>
-          `
+              : `<div id="cs-doctor-issues-table-host"></div>`
           }
         </div>
 
@@ -213,20 +190,7 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
                   ? `
                 <div class="cs-runtime-errors-alert">
                   <div class="cs-alert-title">Обнаружены ошибки рантайма Traefik (${apiStatus.runtimeErrors.length}):</div>
-                  <ul class="cs-alert-list">
-                    ${apiStatus.runtimeErrors
-                      .map(
-                        (err) => `
-                      <li>
-                        <strong>[${err.type.toUpperCase()}] ${escapeHtml(err.name)}</strong> (статус: ${escapeHtml(
-                          err.status
-                        )}):
-                        ${escapeHtml(err.errors?.join('; ') || 'Отключен или содержит ошибку компиляции')}
-                      </li>
-                    `
-                      )
-                      .join('')}
-                  </ul>
+                  <div id="cs-doctor-runtime-errors-host"></div>
                 </div>
               `
                   : `
@@ -241,9 +205,7 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
                   ? `
                 <div class="cs-runtime-warn-alert">
                   <div class="cs-alert-title">Несоответствия файлов и рантайма (${apiStatus.unloadedConfigs.length}):</div>
-                  <ul class="cs-alert-list">
-                    ${apiStatus.unloadedConfigs.map((u) => `<li>${escapeHtml(u)}</li>`).join('')}
-                  </ul>
+                  <div id="cs-doctor-unloaded-host"></div>
                 </div>
               `
                   : ''
@@ -350,6 +312,105 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
       </div>
     `;
 
+    cleanupDoctorControllers();
+
+    const issuesHost = modal.querySelector('#cs-doctor-issues-table-host') as HTMLElement | null;
+    if (issuesHost && issues.length > 0) {
+      issuesTableCtrl = cs.ui.renderTable(issuesHost, {
+        dense: true,
+        maxHeight: '36vh',
+        rowKey: (iss: any, idx: number) => `${iss.code}:${iss.file}:${iss.line}:${idx}`,
+        columns: [
+          {
+            key: 'severity',
+            label: 'Статус',
+            width: '100px',
+            sortable: true,
+            render: (iss: any) => ({
+              badge: {
+                text: iss.severity.toUpperCase(),
+                variant: iss.severity === 'error' ? 'error' : 'warning',
+                size: 'sm',
+              },
+            }),
+          },
+          {
+            key: 'code',
+            label: 'Код проверки',
+            width: '170px',
+            sortable: true,
+            render: (iss: any) => ({ html: `<code>${escapeHtml(iss.code)}</code>` }),
+          },
+          {
+            key: 'message',
+            label: 'Описание проблемы',
+            render: (iss: any) => iss.message,
+          },
+          {
+            key: 'file',
+            label: 'Файл и строка',
+            width: '220px',
+            hideBelow: 'md',
+            render: (iss: any) => ({
+              html: `<code class="cs-traefik-file-link">${escapeHtml(iss.file)}:${iss.line}</code>`,
+            }),
+          },
+          {
+            key: 'actions',
+            label: 'Действие',
+            width: '90px',
+            align: 'center',
+            render: (iss: any) => ({
+              actions: [
+                {
+                  label: 'Перейти',
+                  variant: 'secondary',
+                  size: 'xs',
+                  onClick: () => {
+                    if (cs?.openFile) {
+                      cs.openFile(iss.file, { line: Number(iss.line) || 1, highlight: true });
+                      modalCtrl.close();
+                    }
+                  },
+                },
+              ],
+            }),
+          },
+        ],
+        data: issues,
+      });
+    }
+
+    const runtimeErrHost = modal.querySelector('#cs-doctor-runtime-errors-host') as HTMLElement | null;
+    if (runtimeErrHost && apiStatus.runtimeErrors.length > 0) {
+      runtimeErrListCtrl = cs.ui.renderList(runtimeErrHost, {
+        variant: 'cards',
+        dense: true,
+        scrollable: true,
+        maxHeight: '200px',
+        items: apiStatus.runtimeErrors.map((err: any) => ({
+          tone: 'error',
+          title: `[${err.type.toUpperCase()}] ${err.name}`,
+          badges: [{ text: err.status || 'disabled', variant: 'error', size: 'xs' }],
+          subtitle: err.errors?.join('; ') || 'Отключен или содержит ошибку компиляции',
+        })),
+      });
+    }
+
+    const unloadedHost = modal.querySelector('#cs-doctor-unloaded-host') as HTMLElement | null;
+    if (unloadedHost && apiStatus.unloadedConfigs.length > 0) {
+      unloadedListCtrl = cs.ui.renderList(unloadedHost, {
+        variant: 'rows',
+        dense: true,
+        scrollable: true,
+        maxHeight: '160px',
+        items: apiStatus.unloadedConfigs.map((u: string) => ({
+          tone: 'warning',
+          title: u,
+        })),
+      });
+    }
+
     bindEvents();
   }
 
@@ -451,19 +512,6 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
       const url = (input?.value.trim() || defaultApiUrl).replace(/\/+$/, '');
       const dashboardUrl = `${url}/dashboard/`;
       window.open(dashboardUrl, '_blank');
-    });
-
-    // Jump buttons
-    const jumpBtns = modal.querySelectorAll('[data-jump-file]');
-    jumpBtns.forEach((btn: Element) => {
-      btn.addEventListener('click', () => {
-        const filePath = btn.getAttribute('data-jump-file');
-        const line = Number(btn.getAttribute('data-jump-line')) || 1;
-        if (filePath && cs?.openFile) {
-          cs.openFile(filePath, { line, highlight: true });
-          close();
-        }
-      });
     });
   }
 
