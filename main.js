@@ -1236,7 +1236,11 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
     let issuesTableCtrl = null;
     let runtimeErrListCtrl = null;
     let unloadedListCtrl = null;
+    const uiControllers = [];
     const cleanupDoctorControllers = () => {
+      while (uiControllers.length > 0) {
+        uiControllers.pop()?.destroy?.();
+      }
       issuesTableCtrl?.destroy?.();
       issuesTableCtrl = null;
       runtimeErrListCtrl?.destroy?.();
@@ -1269,46 +1273,25 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
     };
     let isExecutingSsh = false;
     function render() {
+      cleanupDoctorControllers();
       const cs2 = window.ConfigStudio;
       const { localSummary, issues, apiStatus, overallStatus } = report;
-      let overallBadgeClass = "cs-status-healthy";
+      let badgeStatus = "success";
       let overallBadgeText = "HEALTHY: \u0412\u0441\u0435 \u0441\u0441\u044B\u043B\u043A\u0438 \u0438 \u043F\u0440\u0430\u0432\u0438\u043B\u0430 \u0432 \u043D\u043E\u0440\u043C\u0435";
       if (overallStatus === "error" || apiStatus.runtimeErrors.length > 0) {
-        overallBadgeClass = "cs-status-error";
+        badgeStatus = "error";
         overallBadgeText = "ISSUES FOUND: \u041E\u0431\u043D\u0430\u0440\u0443\u0436\u0435\u043D\u044B \u043A\u0440\u0438\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0435 \u043E\u0448\u0438\u0431\u043A\u0438";
       } else if (overallStatus === "warning" || apiStatus.checked && !apiStatus.reachable) {
-        overallBadgeClass = "cs-status-warning";
+        badgeStatus = "warning";
         overallBadgeText = "WARNING: \u041E\u0431\u043D\u0430\u0440\u0443\u0436\u0435\u043D\u044B \u043F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0435\u043D\u0438\u044F";
       }
       modalCtrl.headerActionsEl.innerHTML = `
-      <span class="cs-doctor-badge ${overallBadgeClass}">${overallBadgeText}</span>
-      <button id="cs-doctor-rescan-btn" class="cs-traefik-btn cs-traefik-btn-secondary" title="\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0430\u0443\u0434\u0438\u0442">
-        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-        </svg>
-        \u041F\u0435\u0440\u0435\u0441\u043A\u0430\u043D\u0438\u0440\u043E\u0432\u0430\u0442\u044C
-      </button>
+      <div id="cs-doctor-status-host"></div>
+      <div id="cs-doctor-rescan-host"></div>
     `;
       modal.innerHTML = `
       <!-- Metrics Row -->
-      <div class="cs-doctor-metrics-grid">
-        <div class="cs-doctor-metric-card">
-          <div class="cs-metric-num">${localSummary.routersCount}</div>
-          <div class="cs-metric-label">\u041C\u0430\u0440\u0448\u0440\u0443\u0442\u0438\u0437\u0430\u0442\u043E\u0440\u044B (Routers)</div>
-        </div>
-        <div class="cs-doctor-metric-card">
-          <div class="cs-metric-num">${localSummary.servicesCount}</div>
-          <div class="cs-metric-label">\u0421\u0435\u0440\u0432\u0438\u0441\u044B \u0431\u044D\u043A\u0435\u043D\u0434\u0430 (Services)</div>
-        </div>
-        <div class="cs-doctor-metric-card">
-          <div class="cs-metric-num">${localSummary.middlewaresCount}</div>
-          <div class="cs-metric-label">\u041F\u0440\u0430\u0432\u0438\u043B\u0430 (Middlewares)</div>
-        </div>
-        <div class="cs-doctor-metric-card ${localSummary.errorsCount > 0 ? "cs-metric-error" : localSummary.warningsCount > 0 ? "cs-metric-warn" : "cs-metric-ok"}">
-          <div class="cs-metric-num">${localSummary.issuesCount}</div>
-          <div class="cs-metric-label">\u0417\u0430\u043C\u0435\u0447\u0430\u043D\u0438\u0439 \u043B\u0438\u043D\u0442\u0435\u0440\u0430 (${localSummary.errorsCount} \u043E\u0448., ${localSummary.warningsCount} \u043F\u0440\u0435\u0434.)</div>
-        </div>
-      </div>
+      <div id="cs-doctor-metrics-host" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4 shrink-0"></div>
 
       <!-- Main Scrollable Body -->
       <div class="cs-doctor-body">
@@ -1324,17 +1307,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
             <span class="cs-section-badge">${issues.length} \u043D\u0430\u0439\u0434\u0435\u043D\u043E</span>
           </div>
 
-          ${issues.length === 0 ? `
-            <div class="cs-doctor-clean-state">
-              <div class="cs-clean-icon">
-                <svg width="32" height="32" fill="none" stroke="#10b981" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                </svg>
-              </div>
-              <div class="cs-clean-title">\u041E\u0448\u0438\u0431\u043E\u043A \u0446\u0435\u043B\u043E\u0441\u0442\u043D\u043E\u0441\u0442\u0438 \u043D\u0435 \u043E\u0431\u043D\u0430\u0440\u0443\u0436\u0435\u043D\u043E</div>
-              <div class="cs-clean-desc">\u0412\u0441\u0435 \u0441\u0441\u044B\u043B\u043A\u0438 \u043D\u0430 middlewares (@file) \u0438 \u0431\u044D\u043A\u0435\u043D\u0434-\u0441\u0435\u0440\u0432\u0438\u0441\u044B \u0432\u0430\u043B\u0438\u0434\u043D\u044B. \u041A\u043E\u043B\u043B\u0438\u0437\u0438\u0439 Host() \u043D\u0430 \u043E\u0434\u0438\u043D\u0430\u043A\u043E\u0432\u044B\u0445 EntryPoints \u0431\u0435\u0437 \u043F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E.</div>
-            </div>
-          ` : `<div id="cs-doctor-issues-table-host"></div>`}
+          ${issues.length === 0 ? `<div id="cs-doctor-clean-host"></div>` : `<div id="cs-doctor-issues-table-host"></div>`}
         </div>
 
         <!-- Section 2: Runtime Diagnostics (REST API & Remote SSH Exec) -->
@@ -1346,66 +1319,25 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
               </svg>
               \u0414\u0438\u0430\u0433\u043D\u043E\u0441\u0442\u0438\u043A\u0430 \u0440\u0430\u043D\u0442\u0430\u0439\u043C\u0430 Traefik
             </div>
-            <div class="cs-traefik-filter-tabs">
-              <button id="cs-diag-tab-api" class="cs-traefik-filter-tab ${activeDiagMode === "api" ? "active" : ""}">
-                REST API (8080)
-              </button>
-              <button id="cs-diag-tab-ssh" class="cs-traefik-filter-tab ${activeDiagMode === "ssh" ? "active" : ""}">
-                Remote SSH Exec
-              </button>
-            </div>
+            <div id="cs-diag-tabs-host"></div>
           </div>
 
           ${activeDiagMode === "api" ? `
-          <div style="display: flex; justify-content: flex-end; margin-bottom: 10px;">
-            <div class="cs-api-input-wrap">
-              <input type="text" id="cs-doctor-api-url" class="cs-api-input" value="${escapeHtml(
-        apiStatus.url || defaultApiUrl
-      )}" placeholder="http://localhost:8080" />
-              <button id="cs-doctor-test-api-btn" class="cs-traefik-btn cs-traefik-btn-primary" ${isCheckingApi ? "disabled" : ""}>
-                ${isCheckingApi ? "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430..." : "\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C API"}
-              </button>
-            </div>
+          <div class="flex flex-wrap items-center justify-end gap-2 mb-3">
+            <div id="cs-doctor-api-url-host" class="w-full sm:w-72"></div>
+            <div id="cs-doctor-test-api-host"></div>
           </div>
 
           <div class="cs-api-results-box">
-            ${!apiStatus.checked ? `
-              <div class="cs-doctor-hint-box">
-                <svg width="18" height="18" fill="none" stroke="#38bdf8" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                </svg>
-                <span>\u041D\u0430\u0436\u043C\u0438\u0442\u0435 <strong>\xAB\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C API\xBB</strong> \u0434\u043B\u044F \u043F\u0440\u044F\u043C\u043E\u0433\u043E \u0437\u0430\u043F\u0440\u043E\u0441\u0430 \u043A \u0440\u0430\u043D\u0442\u0430\u0439\u043C\u0443 Traefik (\u044D\u043D\u0434\u043F\u043E\u0438\u043D\u0442\u044B <code>/api/version</code>, <code>/api/overview</code>, <code>/api/rawdata</code>).</span>
-              </div>
-            ` : apiStatus.reachable ? `
-              <div class="cs-api-details-grid">
-                <div class="cs-api-detail-item">
-                  <div class="cs-detail-label">\u0412\u0435\u0440\u0441\u0438\u044F Traefik</div>
-                  <div class="cs-detail-val"><code>${escapeHtml(apiStatus.version || "Unknown")}</code></div>
-                </div>
-                <div class="cs-api-detail-item">
-                  <div class="cs-detail-label">\u0410\u043A\u0442\u0438\u0432\u043D\u044B\u0445 Routers (HTTP)</div>
-                  <div class="cs-detail-val">${apiStatus.overview?.httpRoutersTotal ?? "\u043D/\u0434"}</div>
-                </div>
-                <div class="cs-api-detail-item">
-                  <div class="cs-detail-label">\u0410\u043A\u0442\u0438\u0432\u043D\u044B\u0445 Services (HTTP)</div>
-                  <div class="cs-detail-val">${apiStatus.overview?.httpServicesTotal ?? "\u043D/\u0434"}</div>
-                </div>
-                <div class="cs-api-detail-item">
-                  <div class="cs-detail-label">\u0410\u043A\u0442\u0438\u0432\u043D\u044B\u0445 Middlewares (HTTP)</div>
-                  <div class="cs-detail-val">${apiStatus.overview?.httpMiddlewaresTotal ?? "\u043D/\u0434"}</div>
-                </div>
-              </div>
+            ${!apiStatus.checked ? `<div id="cs-doctor-api-hint-host"></div>` : apiStatus.reachable ? `
+              <div id="cs-api-details-host" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3"></div>
 
               ${apiStatus.runtimeErrors.length > 0 ? `
                 <div class="cs-runtime-errors-alert">
                   <div class="cs-alert-title">\u041E\u0431\u043D\u0430\u0440\u0443\u0436\u0435\u043D\u044B \u043E\u0448\u0438\u0431\u043A\u0438 \u0440\u0430\u043D\u0442\u0430\u0439\u043C\u0430 Traefik (${apiStatus.runtimeErrors.length}):</div>
                   <div id="cs-doctor-runtime-errors-host"></div>
                 </div>
-              ` : `
-                <div class="cs-runtime-ok-alert">
-                  \u0412\u0441\u0435 \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438 \u0432 \u043F\u0430\u043C\u044F\u0442\u0438 Traefik \u0440\u0430\u0431\u043E\u0442\u0430\u044E\u0442 \u0448\u0442\u0430\u0442\u043D\u043E (\u0441\u0442\u0430\u0442\u0443\u0441 enabled, 0 \u043E\u0448\u0438\u0431\u043E\u043A \u043A\u043E\u043C\u043F\u0438\u043B\u044F\u0446\u0438\u0438).
-                </div>
-              `}
+              ` : `<div id="cs-doctor-api-ok-host"></div>`}
 
               ${apiStatus.unloadedConfigs.length > 0 ? `
                 <div class="cs-runtime-warn-alert">
@@ -1413,70 +1345,20 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
                   <div id="cs-doctor-unloaded-host"></div>
                 </div>
               ` : ""}
-            ` : `
-              <div class="cs-api-error-card">
-                <div class="cs-error-icon">
-                  <svg width="24" height="24" fill="none" stroke="#ef4444" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
-                  </svg>
-                </div>
-                <div>
-                  <div class="cs-error-title">Traefik API \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u043F\u043E \u0430\u0434\u0440\u0435\u0441\u0443: <code>${escapeHtml(apiStatus.url)}</code></div>
-                  <div class="cs-error-desc">${escapeHtml(apiStatus.error || "Connection failed")}</div>
-                  <div class="cs-error-hint">
-                    \u0423\u0431\u0435\u0434\u0438\u0442\u0435\u0441\u044C, \u0447\u0442\u043E Traefik \u0437\u0430\u043F\u0443\u0449\u0435\u043D \u0438 \u0432 \u0435\u0433\u043E \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D REST API:<br/>
-                    <code>api: { insecure: true, dashboard: true }</code> (\u043F\u043E\u0440\u0442 8080 \u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E).
-                  </div>
-                </div>
-              </div>
-            `}
+            ` : `<div id="cs-doctor-api-err-host"></div>`}
           </div>
           ` : `
           <div class="cs-ssh-exec-box">
-            <div class="cs-ssh-inputs-row" style="display: flex; gap: 8px; margin-bottom: 12px;">
-              <input type="text" id="cs-doctor-ssh-host" class="cs-api-input" style="width: 170px;" value="${escapeHtml(
-        remoteSshStatus.hostId || "localhost"
-      )}" placeholder="Host ID / localhost" title="ID \u0443\u0437\u043B\u0430 \u0438\u0437 \u0444\u043B\u043E\u0442\u0430 \u0441\u0435\u0440\u0432\u0435\u0440\u043E\u0432 \u0438\u043B\u0438 localhost" />
-              <input type="text" id="cs-doctor-ssh-cmd" class="cs-api-input" style="flex: 1;" value="${escapeHtml(
-        remoteSshStatus.command || "docker exec traefik traefik healthcheck"
-      )}" placeholder="docker exec traefik traefik healthcheck" />
-              <button id="cs-doctor-run-ssh-btn" class="cs-traefik-btn cs-traefik-btn-primary" ${isExecutingSsh ? "disabled" : ""}>
-                ${isExecutingSsh ? "\u0412\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0435..." : "\u0417\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u044C SSH Exec"}
-              </button>
+            <div class="flex flex-wrap items-center gap-2 mb-3">
+              <div id="cs-doctor-ssh-host-host" class="w-44"></div>
+              <div id="cs-doctor-ssh-cmd-host" class="flex-1 min-w-[220px]"></div>
+              <div id="cs-doctor-run-ssh-host"></div>
             </div>
 
-            ${!remoteSshStatus.checked ? `
-              <div class="cs-doctor-hint-box">
-                <svg width="18" height="18" fill="none" stroke="#38bdf8" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                </svg>
-                <span>\u0423\u0434\u0430\u043B\u0435\u043D\u043D\u0430\u044F \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438 \u0438 \u0437\u0434\u043E\u0440\u043E\u0432\u044C\u044F \u043A\u043E\u043D\u0442\u0435\u0439\u043D\u0435\u0440\u0430 Traefik \u0447\u0435\u0440\u0435\u0437 \u043D\u0435\u0438\u043D\u0442\u0435\u0440\u0430\u043A\u0442\u0438\u0432\u043D\u044B\u0439 \u044D\u043D\u0434\u043F\u043E\u0438\u043D\u0442 \u044F\u0434\u0440\u0430 <code>POST /api/ssh/exec</code>. \u0412\u044B\u043F\u043E\u043B\u043D\u044F\u0435\u0442 <code>traefik healthcheck</code> \u0438\u043B\u0438 <code>traefik version</code> \u043D\u0430 \u0443\u0434\u0430\u043B\u0435\u043D\u043D\u043E\u043C \u0441\u0435\u0440\u0432\u0435\u0440\u0435.</span>
-              </div>
-            ` : remoteSshStatus.available ? `
-              <div class="cs-runtime-ok-alert" style="margin-bottom: 8px;">
-                \u041A\u043E\u043C\u0430\u043D\u0434\u0430 \u0443\u0441\u043F\u0435\u0448\u043D\u043E \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0430 \u043D\u0430 \u0443\u0437\u043B\u0435 <strong>${escapeHtml(
-        remoteSshStatus.hostId || ""
-      )}</strong> (\u041A\u043E\u0434 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430: ${remoteSshStatus.exitCode}, \u0412\u0440\u0435\u043C\u044F: ${remoteSshStatus.durationMs}ms)
-              </div>
-              <pre class="cs-preview-code" style="max-height: 200px; background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(51, 65, 85, 0.6); border-radius: 6px;"><code>${escapeHtml(
-        remoteSshStatus.stdout || remoteSshStatus.stderr || "No output"
-      )}</code></pre>
-            ` : `
-              <div class="cs-api-error-card">
-                <div class="cs-error-icon">
-                  <svg width="24" height="24" fill="none" stroke="#f59e0b" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
-                  </svg>
-                </div>
-                <div>
-                  <div class="cs-error-title" style="color: #fbbf24;">\u042D\u043D\u0434\u043F\u043E\u0438\u043D\u0442 POST /api/ssh/exec \u043F\u043E\u043A\u0430 \u043D\u0435 \u0430\u043A\u0442\u0438\u0432\u0435\u043D \u0432 \u044F\u0434\u0440\u0435</div>
-                  <div class="cs-error-desc">${escapeHtml(remoteSshStatus.error || "")}</div>
-                  <div class="cs-error-hint">
-                    \u041A\u043B\u0438\u0435\u043D\u0442\u0441\u043A\u0438\u0439 \u0432\u044B\u0437\u043E\u0432 \u043F\u043E\u043B\u043D\u043E\u0441\u0442\u044C\u044E \u0440\u0435\u0430\u043B\u0438\u0437\u043E\u0432\u0430\u043D \u0432 \u0440\u0430\u0441\u0448\u0438\u0440\u0435\u043D\u0438\u0438 Traefik. \u041A\u0430\u043A \u0442\u043E\u043B\u044C\u043A\u043E \u0431\u044D\u043A\u0435\u043D\u0434 \u044F\u0434\u0440\u0430 Config Studio \u0434\u043E\u0431\u0430\u0432\u0438\u0442 \u0441\u0435\u0440\u0432\u0438\u0441 <code>ExecuteCommand</code> (\u0437\u0430\u043F\u043B\u0430\u043D\u0438\u0440\u043E\u0432\u0430\u043D \u0432 \u0441\u043F\u0440\u0438\u043D\u0442\u0435 \u044F\u0434\u0440\u0430 v2.3), \u0443\u0434\u0430\u043B\u0435\u043D\u043D\u044B\u0439 SSH-\u0430\u0443\u0434\u0438\u0442 \u0437\u0430\u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438.
-                  </div>
-                </div>
-              </div>
-            `}
+            ${!remoteSshStatus.checked ? `<div id="cs-doctor-ssh-hint-host"></div>` : remoteSshStatus.available ? `
+              <div id="cs-doctor-ssh-ok-host" class="mb-2"></div>
+              <div id="cs-doctor-ssh-log-host"></div>
+            ` : `<div id="cs-doctor-ssh-err-host"></div>`}
           </div>
           `}
         </div>
@@ -1484,24 +1366,149 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
     `;
       modalCtrl.footerEl.innerHTML = `
       <div class="flex justify-end gap-2 w-full">
-        <button id="cs-doctor-matrix-btn" class="cs-traefik-btn cs-traefik-btn-secondary">
-          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/>
-          </svg>
-          \u041C\u0430\u0442\u0440\u0438\u0446\u0430 \u043F\u0440\u0430\u0432\u0438\u043B
-        </button>
-        <button id="cs-doctor-dashboard-btn" class="cs-traefik-btn cs-traefik-btn-secondary">
-          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
-          </svg>
-          \u041E\u0442\u043A\u0440\u044B\u0442\u044C Dashboard
-        </button>
-        <button id="cs-doctor-footer-close-btn" class="cs-traefik-btn cs-traefik-btn-primary">
-          \u0417\u0430\u043A\u0440\u044B\u0442\u044C
-        </button>
+        <div id="cs-doctor-matrix-host"></div>
+        <div id="cs-doctor-dashboard-host"></div>
+        <div id="cs-doctor-close-host"></div>
       </div>
     `;
-      cleanupDoctorControllers();
+      const statusHost = modalCtrl.headerActionsEl.querySelector("#cs-doctor-status-host");
+      if (statusHost) {
+        uiControllers.push(
+          cs2.ui.renderStatusBadge(statusHost, {
+            text: overallBadgeText,
+            status: badgeStatus,
+            dot: true,
+            size: "xs"
+          })
+        );
+      }
+      const metricsHost = modal.querySelector("#cs-doctor-metrics-host");
+      if (metricsHost) {
+        const mountMetric = (cfg) => {
+          const slot = document.createElement("div");
+          metricsHost.appendChild(slot);
+          uiControllers.push(cs2.ui.renderStatCard(slot, cfg));
+        };
+        mountMetric({ label: "\u041C\u0430\u0440\u0448\u0440\u0443\u0442\u0438\u0437\u0430\u0442\u043E\u0440\u044B (Routers)", value: localSummary.routersCount, tone: "neutral", dense: true });
+        mountMetric({ label: "\u0421\u0435\u0440\u0432\u0438\u0441\u044B \u0431\u044D\u043A\u0435\u043D\u0434\u0430 (Services)", value: localSummary.servicesCount, tone: "neutral", dense: true });
+        mountMetric({ label: "\u041F\u0440\u0430\u0432\u0438\u043B\u0430 (Middlewares)", value: localSummary.middlewaresCount, tone: "neutral", dense: true });
+        mountMetric({
+          label: `\u0417\u0430\u043C\u0435\u0447\u0430\u043D\u0438\u0439 (${localSummary.errorsCount} \u043E\u0448., ${localSummary.warningsCount} \u043F\u0440\u0435\u0434.)`,
+          value: localSummary.issuesCount,
+          tone: localSummary.errorsCount > 0 ? "error" : localSummary.warningsCount > 0 ? "warning" : "success",
+          dense: true
+        });
+      }
+      const cleanHost = modal.querySelector("#cs-doctor-clean-host");
+      if (cleanHost) {
+        uiControllers.push(
+          cs2.ui.renderEmptyState(cleanHost, {
+            title: "\u041E\u0448\u0438\u0431\u043E\u043A \u0446\u0435\u043B\u043E\u0441\u0442\u043D\u043E\u0441\u0442\u0438 \u043D\u0435 \u043E\u0431\u043D\u0430\u0440\u0443\u0436\u0435\u043D\u043E",
+            description: "\u0412\u0441\u0435 \u0441\u0441\u044B\u043B\u043A\u0438 \u043D\u0430 middlewares (@file) \u0438 \u0431\u044D\u043A\u0435\u043D\u0434-\u0441\u0435\u0440\u0432\u0438\u0441\u044B \u0432\u0430\u043B\u0438\u0434\u043D\u044B. \u041A\u043E\u043B\u043B\u0438\u0437\u0438\u0439 Host() \u043D\u0430 \u043E\u0434\u0438\u043D\u0430\u043A\u043E\u0432\u044B\u0445 EntryPoints \u0431\u0435\u0437 \u043F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E."
+          })
+        );
+      }
+      const diagTabsHost = modal.querySelector("#cs-diag-tabs-host");
+      if (diagTabsHost) {
+        uiControllers.push(
+          cs2.ui.renderPillTabs(diagTabsHost, {
+            variant: "segmented",
+            size: "sm",
+            activeId: activeDiagMode,
+            items: [
+              { id: "api", label: "REST API (8080)" },
+              { id: "ssh", label: "Remote SSH Exec" }
+            ],
+            onChange: (id) => {
+              const nextMode = id === "ssh" ? "ssh" : "api";
+              if (activeDiagMode !== nextMode) {
+                activeDiagMode = nextMode;
+                render();
+              }
+            }
+          })
+        );
+      }
+      const apiHintHost = modal.querySelector("#cs-doctor-api-hint-host");
+      if (apiHintHost) {
+        uiControllers.push(
+          cs2.ui.renderCallout(apiHintHost, {
+            variant: "info",
+            html: "\u041D\u0430\u0436\u043C\u0438\u0442\u0435 <strong>\xAB\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C API\xBB</strong> \u0434\u043B\u044F \u043F\u0440\u044F\u043C\u043E\u0433\u043E \u0437\u0430\u043F\u0440\u043E\u0441\u0430 \u043A \u0440\u0430\u043D\u0442\u0430\u0439\u043C\u0443 Traefik (\u044D\u043D\u0434\u043F\u043E\u0438\u043D\u0442\u044B <code>/api/version</code>, <code>/api/overview</code>, <code>/api/rawdata</code>)."
+          })
+        );
+      }
+      const apiDetailsHost = modal.querySelector("#cs-api-details-host");
+      if (apiDetailsHost && apiStatus.checked && apiStatus.reachable) {
+        const mountDetail = (label, value) => {
+          const slot = document.createElement("div");
+          apiDetailsHost.appendChild(slot);
+          uiControllers.push(cs2.ui.renderStatCard(slot, { label, value, tone: "info", dense: true }));
+        };
+        mountDetail("\u0412\u0435\u0440\u0441\u0438\u044F Traefik", apiStatus.version || "Unknown");
+        mountDetail("\u0410\u043A\u0442\u0438\u0432\u043D\u044B\u0445 Routers (HTTP)", apiStatus.overview?.httpRoutersTotal ?? "\u043D/\u0434");
+        mountDetail("\u0410\u043A\u0442\u0438\u0432\u043D\u044B\u0445 Services (HTTP)", apiStatus.overview?.httpServicesTotal ?? "\u043D/\u0434");
+        mountDetail("\u0410\u043A\u0442\u0438\u0432\u043D\u044B\u0445 Middlewares (HTTP)", apiStatus.overview?.httpMiddlewaresTotal ?? "\u043D/\u0434");
+      }
+      const apiOkHost = modal.querySelector("#cs-doctor-api-ok-host");
+      if (apiOkHost) {
+        uiControllers.push(
+          cs2.ui.renderCallout(apiOkHost, {
+            variant: "success",
+            message: "\u0412\u0441\u0435 \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438 \u0432 \u043F\u0430\u043C\u044F\u0442\u0438 Traefik \u0440\u0430\u0431\u043E\u0442\u0430\u044E\u0442 \u0448\u0442\u0430\u0442\u043D\u043E (\u0441\u0442\u0430\u0442\u0443\u0441 enabled, 0 \u043E\u0448\u0438\u0431\u043E\u043A \u043A\u043E\u043C\u043F\u0438\u043B\u044F\u0446\u0438\u0438)."
+          })
+        );
+      }
+      const apiErrHost = modal.querySelector("#cs-doctor-api-err-host");
+      if (apiErrHost) {
+        uiControllers.push(
+          cs2.ui.renderCallout(apiErrHost, {
+            variant: "error",
+            title: `Traefik API \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u043F\u043E \u0430\u0434\u0440\u0435\u0441\u0443: ${apiStatus.url}`,
+            html: `<div>${escapeHtml(apiStatus.error || "Connection failed")}</div><div class="mt-1 text-[11px] opacity-80">\u0423\u0431\u0435\u0434\u0438\u0442\u0435\u0441\u044C, \u0447\u0442\u043E Traefik \u0437\u0430\u043F\u0443\u0449\u0435\u043D \u0438 \u0432 \u0435\u0433\u043E \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D REST API: <code>api: { insecure: true, dashboard: true }</code> (\u043F\u043E\u0440\u0442 8080 \u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E).</div>`
+          })
+        );
+      }
+      const sshHintHost = modal.querySelector("#cs-doctor-ssh-hint-host");
+      if (sshHintHost) {
+        uiControllers.push(
+          cs2.ui.renderCallout(sshHintHost, {
+            variant: "info",
+            html: "\u0423\u0434\u0430\u043B\u0435\u043D\u043D\u0430\u044F \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438 \u0438 \u0437\u0434\u043E\u0440\u043E\u0432\u044C\u044F \u043A\u043E\u043D\u0442\u0435\u0439\u043D\u0435\u0440\u0430 Traefik \u0447\u0435\u0440\u0435\u0437 \u044D\u043D\u0434\u043F\u043E\u0438\u043D\u0442 \u044F\u0434\u0440\u0430 <code>POST /api/ssh/exec</code>. \u0412\u044B\u043F\u043E\u043B\u043D\u044F\u0435\u0442 <code>traefik healthcheck</code> \u0438\u043B\u0438 <code>traefik version</code> \u043D\u0430 \u0443\u0434\u0430\u043B\u0435\u043D\u043D\u043E\u043C \u0441\u0435\u0440\u0432\u0435\u0440\u0435."
+          })
+        );
+      }
+      const sshOkHost = modal.querySelector("#cs-doctor-ssh-ok-host");
+      if (sshOkHost) {
+        uiControllers.push(
+          cs2.ui.renderCallout(sshOkHost, {
+            variant: "success",
+            html: `\u041A\u043E\u043C\u0430\u043D\u0434\u0430 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0430 \u043D\u0430 \u0443\u0437\u043B\u0435 <strong>${escapeHtml(remoteSshStatus.hostId || "")}</strong> (\u041A\u043E\u0434: ${remoteSshStatus.exitCode}, \u0412\u0440\u0435\u043C\u044F: ${remoteSshStatus.durationMs}ms)`
+          })
+        );
+      }
+      const sshLogHost = modal.querySelector("#cs-doctor-ssh-log-host");
+      if (sshLogHost) {
+        uiControllers.push(
+          cs2.ui.renderCodeBlock(sshLogHost, {
+            code: remoteSshStatus.stdout || remoteSshStatus.stderr || "No output",
+            language: "bash",
+            copyable: true,
+            wrap: true,
+            maxHeight: "200px"
+          })
+        );
+      }
+      const sshErrHost = modal.querySelector("#cs-doctor-ssh-err-host");
+      if (sshErrHost) {
+        uiControllers.push(
+          cs2.ui.renderCallout(sshErrHost, {
+            variant: "warning",
+            title: "\u041E\u0448\u0438\u0431\u043A\u0430 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u044F \u0443\u0434\u0430\u043B\u0435\u043D\u043D\u043E\u0439 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438 SSH",
+            message: remoteSshStatus.error || "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0432\u044B\u043F\u043E\u043B\u043D\u0438\u0442\u044C \u0443\u0434\u0430\u043B\u0435\u043D\u043D\u0443\u044E \u043A\u043E\u043C\u0430\u043D\u0434\u0443"
+          })
+        );
+      }
       const issuesHost = modal.querySelector("#cs-doctor-issues-table-host");
       if (issuesHost && issues.length > 0) {
         issuesTableCtrl = cs2.ui.renderTable(issuesHost, {
@@ -1601,82 +1608,131 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
     function bindEvents() {
       const cs2 = window.ConfigStudio;
       const close = () => modalCtrl.close();
-      modalCtrl.footerEl.querySelector("#cs-doctor-footer-close-btn")?.addEventListener("click", close);
-      modal.querySelector("#cs-diag-tab-api")?.addEventListener("click", () => {
-        if (activeDiagMode !== "api") {
-          activeDiagMode = "api";
-          render();
-        }
-      });
-      modal.querySelector("#cs-diag-tab-ssh")?.addEventListener("click", () => {
-        if (activeDiagMode !== "ssh") {
-          activeDiagMode = "ssh";
-          render();
-        }
-      });
-      modal.querySelector("#cs-doctor-run-ssh-btn")?.addEventListener("click", async () => {
-        const hostInput = modal.querySelector("#cs-doctor-ssh-host");
-        const cmdInput = modal.querySelector("#cs-doctor-ssh-cmd");
-        const hostId = hostInput?.value.trim() || "localhost";
-        const cmd = cmdInput?.value.trim() || "docker exec traefik traefik healthcheck";
-        localStorage.setItem("cs_traefik_ssh_host", hostId);
-        localStorage.setItem("cs_traefik_ssh_cmd", cmd);
-        isExecutingSsh = true;
-        render();
-        try {
-          const res = await executeRemoteDoctorSsh(hostId, cmd);
-          remoteSshStatus = res;
-        } catch (err) {
-          remoteSshStatus = {
-            checked: true,
-            available: false,
-            hostId,
-            command: cmd,
-            error: err?.message || String(err)
-          };
-        } finally {
-          isExecutingSsh = false;
-          render();
-        }
-      });
-      modalCtrl.headerActionsEl.querySelector("#cs-doctor-rescan-btn")?.addEventListener("click", async () => {
-        await indexer.scanWorkspace();
-        report = runLocalAudit(indexer.getIndex());
-        render();
-      });
-      modal.querySelector("#cs-doctor-test-api-btn")?.addEventListener("click", async () => {
-        const input = modal.querySelector("#cs-doctor-api-url");
-        const url = input?.value.trim() || "http://localhost:8080";
-        localStorage.setItem("cs_traefik_api_url", url);
-        isCheckingApi = true;
-        render();
-        try {
-          const apiStatus = await queryTraefikApi(url, indexer.getIndex());
-          report.apiStatus = apiStatus;
-        } catch (err) {
-          report.apiStatus = {
-            checked: true,
-            reachable: false,
-            url,
-            runtimeErrors: [],
-            unloadedConfigs: [],
-            error: err?.message || String(err)
-          };
-        } finally {
-          isCheckingApi = false;
-          render();
-        }
-      });
-      modalCtrl.footerEl.querySelector("#cs-doctor-matrix-btn")?.addEventListener("click", () => {
-        close();
-        if (onOpenMatrix) onOpenMatrix();
-      });
-      modalCtrl.footerEl.querySelector("#cs-doctor-dashboard-btn")?.addEventListener("click", () => {
-        const input = modal.querySelector("#cs-doctor-api-url");
-        const url = (input?.value.trim() || defaultApiUrl).replace(/\/+$/, "");
-        const dashboardUrl = `${url}/dashboard/`;
-        window.open(dashboardUrl, "_blank");
-      });
+      uiControllers.push(
+        cs2.ui.renderButton(modalCtrl.footerEl.querySelector("#cs-doctor-matrix-host"), {
+          label: "\u041C\u0430\u0442\u0440\u0438\u0446\u0430 \u043F\u0440\u0430\u0432\u0438\u043B",
+          variant: "secondary",
+          size: "sm",
+          onClick: () => {
+            close();
+            if (onOpenMatrix) onOpenMatrix();
+          }
+        }),
+        cs2.ui.renderButton(modalCtrl.footerEl.querySelector("#cs-doctor-dashboard-host"), {
+          label: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C Dashboard",
+          variant: "secondary",
+          size: "sm",
+          onClick: () => {
+            const url = (apiUrlCtrl?.getValue?.().trim() || report.apiStatus.url || defaultApiUrl).replace(/\/+$/, "");
+            window.open(`${url}/dashboard/`, "_blank");
+          }
+        }),
+        cs2.ui.renderButton(modalCtrl.footerEl.querySelector("#cs-doctor-close-host"), {
+          label: "\u0417\u0430\u043A\u0440\u044B\u0442\u044C",
+          variant: "primary",
+          size: "sm",
+          onClick: close
+        }),
+        cs2.ui.renderButton(modalCtrl.headerActionsEl.querySelector("#cs-doctor-rescan-host"), {
+          label: "\u21BB \u041F\u0435\u0440\u0435\u0441\u043A\u0430\u043D\u0438\u0440\u043E\u0432\u0430\u0442\u044C",
+          title: "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0430\u0443\u0434\u0438\u0442",
+          variant: "secondary",
+          size: "xs",
+          onClick: async () => {
+            await indexer.scanWorkspace();
+            report = runLocalAudit(indexer.getIndex());
+            render();
+          }
+        })
+      );
+      const apiUrlHost = modal.querySelector("#cs-doctor-api-url-host");
+      const apiUrlCtrl = apiUrlHost ? cs2.ui.renderInput(apiUrlHost, {
+        value: report.apiStatus.url || defaultApiUrl,
+        placeholder: "http://localhost:8080"
+      }) : null;
+      if (apiUrlCtrl) uiControllers.push(apiUrlCtrl);
+      const testApiHost = modal.querySelector("#cs-doctor-test-api-host");
+      if (testApiHost) {
+        uiControllers.push(
+          cs2.ui.renderButton(testApiHost, {
+            label: isCheckingApi ? "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430..." : "\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C API",
+            variant: "primary",
+            size: "sm",
+            loading: isCheckingApi,
+            disabled: isCheckingApi,
+            onClick: async () => {
+              const url = apiUrlCtrl?.getValue?.().trim() || "http://localhost:8080";
+              localStorage.setItem("cs_traefik_api_url", url);
+              isCheckingApi = true;
+              render();
+              try {
+                const nextApiStatus = await queryTraefikApi(url, indexer.getIndex());
+                report.apiStatus = nextApiStatus;
+              } catch (err) {
+                report.apiStatus = {
+                  checked: true,
+                  reachable: false,
+                  url,
+                  runtimeErrors: [],
+                  unloadedConfigs: [],
+                  error: err?.message || String(err)
+                };
+              } finally {
+                isCheckingApi = false;
+                render();
+              }
+            }
+          })
+        );
+      }
+      const sshHostMount = modal.querySelector("#cs-doctor-ssh-host-host");
+      const sshHostCtrl = sshHostMount ? cs2.ui.renderInput(sshHostMount, {
+        value: remoteSshStatus.hostId || "localhost",
+        placeholder: "Host ID / localhost"
+      }) : null;
+      if (sshHostCtrl) uiControllers.push(sshHostCtrl);
+      const sshCmdMount = modal.querySelector("#cs-doctor-ssh-cmd-host");
+      const sshCmdCtrl = sshCmdMount ? cs2.ui.renderInput(sshCmdMount, {
+        value: remoteSshStatus.command || "docker exec traefik traefik healthcheck",
+        placeholder: "docker exec traefik traefik healthcheck",
+        className: "font-mono"
+      }) : null;
+      if (sshCmdCtrl) uiControllers.push(sshCmdCtrl);
+      const runSshHost = modal.querySelector("#cs-doctor-run-ssh-host");
+      if (runSshHost) {
+        uiControllers.push(
+          cs2.ui.renderButton(runSshHost, {
+            label: isExecutingSsh ? "\u0412\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0435..." : "\u0417\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u044C SSH Exec",
+            variant: "primary",
+            size: "sm",
+            loading: isExecutingSsh,
+            disabled: isExecutingSsh,
+            onClick: async () => {
+              const hostId = sshHostCtrl?.getValue?.().trim() || "localhost";
+              const cmd = sshCmdCtrl?.getValue?.().trim() || "docker exec traefik traefik healthcheck";
+              localStorage.setItem("cs_traefik_ssh_host", hostId);
+              localStorage.setItem("cs_traefik_ssh_cmd", cmd);
+              isExecutingSsh = true;
+              render();
+              try {
+                const res = await executeRemoteDoctorSsh(hostId, cmd);
+                remoteSshStatus = res;
+              } catch (err) {
+                remoteSshStatus = {
+                  checked: true,
+                  available: false,
+                  hostId,
+                  command: cmd,
+                  error: err?.message || String(err)
+                };
+              } finally {
+                isExecutingSsh = false;
+                render();
+              }
+            }
+          })
+        );
+      }
     }
     render();
   }
@@ -1689,8 +1745,17 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
   function openMatrixModal(indexer, onOpenWizard, onOpenDoctor) {
     const cs = window.ConfigStudio;
     let isAlive = true;
+    let currentFilter = "all";
+    let currentSearch = "";
     let tableCtrl = null;
     let issuesListCtrl = null;
+    let loadingCtrl = null;
+    const uiControllers = [];
+    const cleanupControllers = () => {
+      loadingCtrl?.destroy?.();
+      loadingCtrl = null;
+      while (uiControllers.length > 0) uiControllers.pop()?.destroy?.();
+    };
     const modalCtrl = cs.ui.renderModal({
       id: "cs-traefik-matrix-overlay",
       title: "\u041C\u0430\u0442\u0440\u0438\u0446\u0430 \u043F\u0440\u0430\u0432\u0438\u043B Traefik",
@@ -1701,6 +1766,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       scrollable: false,
       onClose: () => {
         isAlive = false;
+        cleanupControllers();
         tableCtrl?.destroy?.();
         tableCtrl = null;
         issuesListCtrl?.destroy?.();
@@ -1715,14 +1781,14 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       }
     });
     function renderContent() {
+      cleanupControllers();
       const index = indexer.getIndex();
       if (!index) {
-        modal.innerHTML = `
-        <div class="cs-traefik-loading">
-          <div class="cs-traefik-spinner"></div>
-          <div>\u0421\u043A\u0430\u043D\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435 Traefik \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0439...</div>
-        </div>
-      `;
+        modal.innerHTML = "";
+        loadingCtrl = cs.ui.renderEmptyState(modal, {
+          loading: true,
+          loadingText: "\u0421\u043A\u0430\u043D\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435 Traefik \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0439..."
+        });
         return;
       }
       const routers = Array.from(index.routers.values());
@@ -1733,61 +1799,14 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       const warnCount = issues.filter((i) => i.severity === "warning").length;
       modalCtrl.setSubtitle(`Multi-File Directory Provider \u2022 ${index.files.length} \u0444\u0430\u0439\u043B\u043E\u0432 \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438`);
       modalCtrl.headerActionsEl.innerHTML = `
-      <button id="cs-traefik-btn-doctor" class="cs-traefik-btn cs-traefik-btn-secondary" title="\u0417\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u044C \u0434\u0438\u0430\u0433\u043D\u043E\u0441\u0442\u0438\u043A\u0443 Traefik Doctor">
-        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
-        </svg>
-        Traefik Doctor
-      </button>
-      <button id="cs-traefik-btn-new-service" class="cs-traefik-btn cs-traefik-btn-primary">
-        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-        </svg>
-        \u041D\u043E\u0432\u044B\u0439 \u0441\u0435\u0440\u0432\u0438\u0441
-      </button>
-      <button id="cs-traefik-btn-rescan" class="cs-traefik-btn cs-traefik-btn-secondary" title="\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0433\u0440\u0430\u0444 \u043F\u0440\u0430\u0432\u0438\u043B">
-        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-        </svg>
-      </button>
+      <div id="cs-traefik-btn-doctor-host"></div>
+      <div id="cs-traefik-btn-new-service-host"></div>
+      <div id="cs-traefik-btn-rescan-host"></div>
     `;
       modal.innerHTML = `
-      <!-- Stats Metrics Bar -->
-      <div class="cs-traefik-stats">
-        <div class="cs-traefik-stat-card">
-          <div class="cs-traefik-stat-val">${routers.length}</div>
-          <div class="cs-traefik-stat-label">\u041C\u0430\u0440\u0448\u0440\u0443\u0442\u0438\u0437\u0430\u0442\u043E\u0440\u043E\u0432</div>
-        </div>
-        <div class="cs-traefik-stat-card">
-          <div class="cs-traefik-stat-val">${services.length}</div>
-          <div class="cs-traefik-stat-label">\u0421\u0435\u0440\u0432\u0438\u0441\u043E\u0432 \u0431\u044D\u043A\u0435\u043D\u0434\u0430</div>
-        </div>
-        <div class="cs-traefik-stat-card">
-          <div class="cs-traefik-stat-val">${middlewares.length}</div>
-          <div class="cs-traefik-stat-label">Middlewares</div>
-        </div>
-        <div class="cs-traefik-stat-card ${errorCount > 0 ? "cs-stat-error" : warnCount > 0 ? "cs-stat-warn" : "cs-stat-ok"}">
-          <div class="cs-traefik-stat-val">${errorCount + warnCount}</div>
-          <div class="cs-traefik-stat-label">${errorCount > 0 ? "\u041E\u0448\u0438\u0431\u043E\u043A \u0441\u0441\u044B\u043B\u043E\u043A" : warnCount > 0 ? "\u041F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0435\u043D\u0438\u0439" : "\u0412\u0441\u0435 \u0441\u0441\u044B\u043B\u043A\u0438 \u0432\u0430\u043B\u0438\u0434\u043D\u044B"}</div>
-        </div>
-      </div>
+      <div id="cs-traefik-stats-host" class="grid grid-cols-2 md:grid-cols-4 gap-3 px-4 pt-3 shrink-0"></div>
+      <div id="cs-traefik-filter-host" class="px-4 py-3 shrink-0"></div>
 
-      <!-- Filter Bar -->
-      <div class="cs-traefik-filter-bar">
-        <div class="cs-traefik-search-box">
-          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-          </svg>
-          <input type="text" id="cs-traefik-search-input" placeholder="\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0438\u043C\u0435\u043D\u0438, \u0445\u043E\u0441\u0442\u0443, \u0431\u044D\u043A\u0435\u043D\u0434\u0443 \u0438\u043B\u0438 middleware..." />
-        </div>
-        <div class="cs-traefik-filter-tabs">
-          <button class="cs-traefik-filter-tab active" data-filter="all">\u0412\u0441\u0435 (${routers.length})</button>
-          <button class="cs-traefik-filter-tab" data-filter="tls">TLS (${routers.filter((r) => r.tls).length})</button>
-          <button class="cs-traefik-filter-tab" data-filter="issues">\u041F\u0440\u043E\u0431\u043B\u0435\u043C\u044B (${issues.length})</button>
-        </div>
-      </div>
-
-      <!-- Issues Alert Banner (if any) -->
       ${issues.length > 0 ? `
         <div class="cs-traefik-issues-banner">
           <div class="cs-traefik-issues-title">
@@ -1800,9 +1819,25 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
         </div>
       ` : ""}
 
-      <!-- Routers & Services Table -->
       <div id="cs-traefik-table-host" class="flex-1 min-h-0 px-4 pb-4"></div>
     `;
+      const statsHost = modal.querySelector("#cs-traefik-stats-host");
+      if (statsHost) {
+        const mountStat = (cfg) => {
+          const slot = document.createElement("div");
+          statsHost.appendChild(slot);
+          uiControllers.push(cs.ui.renderStatCard(slot, cfg));
+        };
+        mountStat({ label: "\u041C\u0430\u0440\u0448\u0440\u0443\u0442\u0438\u0437\u0430\u0442\u043E\u0440\u043E\u0432", value: routers.length, tone: "neutral", dense: true });
+        mountStat({ label: "\u0421\u0435\u0440\u0432\u0438\u0441\u043E\u0432 \u0431\u044D\u043A\u0435\u043D\u0434\u0430", value: services.length, tone: "neutral", dense: true });
+        mountStat({ label: "Middlewares", value: middlewares.length, tone: "neutral", dense: true });
+        mountStat({
+          label: errorCount > 0 ? "\u041E\u0448\u0438\u0431\u043E\u043A \u0441\u0441\u044B\u043B\u043E\u043A" : warnCount > 0 ? "\u041F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0435\u043D\u0438\u0439" : "\u0412\u0441\u0435 \u0441\u0441\u044B\u043B\u043A\u0438 \u0432\u0430\u043B\u0438\u0434\u043D\u044B",
+          value: errorCount + warnCount,
+          tone: errorCount > 0 ? "error" : warnCount > 0 ? "warning" : "success",
+          dense: true
+        });
+      }
       const issuesHost = modal.querySelector("#cs-traefik-issues-host");
       issuesListCtrl?.destroy?.();
       issuesListCtrl = null;
@@ -1977,42 +2012,67 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
             })
           }
         ],
-        data: filterRouters()
+        data: filterRouters(currentSearch, currentFilter)
       });
-      bindEvents(filterRouters);
-    }
-    function bindEvents(filterRouters) {
-      const doctorBtn = modalCtrl.headerActionsEl.querySelector("#cs-traefik-btn-doctor");
-      doctorBtn?.addEventListener("click", () => {
-        closeModal();
-        if (onOpenDoctor) onOpenDoctor();
-      });
-      const newBtn = modalCtrl.headerActionsEl.querySelector("#cs-traefik-btn-new-service");
-      newBtn?.addEventListener("click", () => {
-        closeModal();
-        onOpenWizard();
-      });
-      const rescanBtn = modalCtrl.headerActionsEl.querySelector("#cs-traefik-btn-rescan");
-      rescanBtn?.addEventListener("click", async () => {
-        rescanBtn.classList.add("cs-spin");
-        await indexer.scanWorkspace();
-        renderContent();
-      });
-      const searchInput = modal.querySelector("#cs-traefik-search-input");
-      const filterTabs = modal.querySelectorAll(".cs-traefik-filter-tab");
-      let currentFilter = "all";
-      function updateTable() {
-        tableCtrl?.setRows?.(filterRouters(searchInput?.value || "", currentFilter));
-      }
-      searchInput?.addEventListener("input", updateTable);
-      filterTabs.forEach((tab) => {
-        tab.addEventListener("click", () => {
-          filterTabs.forEach((t) => t.classList.remove("active"));
-          tab.classList.add("active");
-          currentFilter = tab.getAttribute("data-filter") || "all";
-          updateTable();
+      const filterHost = modal.querySelector("#cs-traefik-filter-host");
+      if (filterHost) {
+        const filterCtrl = cs.ui.renderFilterBar(filterHost, {
+          searchValue: currentSearch,
+          searchPlaceholder: "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0438\u043C\u0435\u043D\u0438, \u0445\u043E\u0441\u0442\u0443, \u0431\u044D\u043A\u0435\u043D\u0434\u0443 \u0438\u043B\u0438 middleware...",
+          onSearchChange: (val) => {
+            currentSearch = val;
+            tableCtrl?.setRows?.(filterRouters(currentSearch, currentFilter));
+          },
+          tabs: [
+            { id: "all", label: "\u0412\u0441\u0435", badge: routers.length },
+            { id: "tls", label: "TLS", badge: routers.filter((r) => r.tls).length },
+            { id: "issues", label: "\u041F\u0440\u043E\u0431\u043B\u0435\u043C\u044B", badge: issues.length, badgeColor: issues.length > 0 ? "red" : "gray" }
+          ],
+          activeTabId: currentFilter,
+          onTabChange: (id) => {
+            currentFilter = id || "all";
+            filterCtrl.setActiveTabId(currentFilter);
+            tableCtrl?.setRows?.(filterRouters(currentSearch, currentFilter));
+          }
         });
-      });
+        uiControllers.push(filterCtrl);
+      }
+      uiControllers.push(
+        cs.ui.renderButton(modalCtrl.headerActionsEl.querySelector("#cs-traefik-btn-doctor-host"), {
+          label: "Traefik Doctor",
+          title: "\u0417\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u044C \u0434\u0438\u0430\u0433\u043D\u043E\u0441\u0442\u0438\u043A\u0443 Traefik Doctor",
+          variant: "secondary",
+          size: "xs",
+          onClick: () => {
+            closeModal();
+            if (onOpenDoctor) onOpenDoctor();
+          }
+        }),
+        cs.ui.renderButton(modalCtrl.headerActionsEl.querySelector("#cs-traefik-btn-new-service-host"), {
+          label: "+ \u041D\u043E\u0432\u044B\u0439 \u0441\u0435\u0440\u0432\u0438\u0441",
+          variant: "primary",
+          size: "xs",
+          onClick: () => {
+            closeModal();
+            onOpenWizard();
+          }
+        })
+      );
+      const rescanBtnHost = modalCtrl.headerActionsEl.querySelector("#cs-traefik-btn-rescan-host");
+      if (rescanBtnHost) {
+        const rescanCtrl = cs.ui.renderButton(rescanBtnHost, {
+          label: "\u21BB",
+          title: "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0433\u0440\u0430\u0444 \u043F\u0440\u0430\u0432\u0438\u043B",
+          variant: "secondary",
+          size: "xs",
+          onClick: async () => {
+            rescanCtrl.setLoading?.(true);
+            await indexer.scanWorkspace();
+            renderContent();
+          }
+        });
+        uiControllers.push(rescanCtrl);
+      }
     }
     function attachJumpHandlers() {
       modal.querySelectorAll("[data-file]").forEach((el) => {
@@ -2375,6 +2435,12 @@ ${cidrLines}
     const availableMiddlewares = index ? Array.from(index.middlewares.values()) : [];
     const rulesDir = index?.rulesDir || "rules";
     let currentMode = initialMode;
+    let previewCodeCtrl = null;
+    let submitCtrl = null;
+    const notifyError = (msg) => {
+      if (typeof cs?.ui?.toast === "function") cs.ui.toast(msg, "error");
+      else cs?.showNotification?.(msg, "error");
+    };
     const serviceState = {
       name: "myservice",
       host: "myservice.example.com",
@@ -2394,22 +2460,10 @@ ${cidrLines}
     let blueprintName = initialBp.defaultName;
     function renderModal() {
       cleanupControllers();
+      previewCodeCtrl = null;
+      submitCtrl = null;
       modal.innerHTML = `
-      <!-- Mode Switcher Tabs -->
-      <div class="cs-wizard-tabs-bar shrink-0">
-        <button id="cs-mode-btn-service" class="cs-wizard-tab-btn ${currentMode === "service" ? "active" : ""}">
-          <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/>
-          </svg>
-          \u0421\u0435\u0440\u0432\u0438\u0441 (ser-*.yml)
-        </button>
-        <button id="cs-mode-btn-blueprint" class="cs-wizard-tab-btn ${currentMode === "blueprint" ? "active" : ""}">
-          <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
-          </svg>
-          \u0420\u0435\u0446\u0435\u043F\u0442\u044B Middleware (mw-*.yml)
-        </button>
-      </div>
+      <div id="cs-wizard-mode-tabs-host" class="px-5 py-2.5 border-b border-base-border bg-base shrink-0"></div>
 
       <div class="cs-wizard-body flex-1 min-h-0">
         <!-- Left Column: Form -->
@@ -2418,24 +2472,15 @@ ${cidrLines}
         </div>
 
         <!-- Right Column: Live YAML Preview -->
-        <div class="cs-wizard-preview">
-          <div class="cs-preview-header">
-            <span class="cs-preview-title">\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 YAML</span>
-            <span class="cs-preview-badge" id="cs-preview-badge-type">${currentMode === "service" ? "Traefik Service" : "Traefik Middleware"}</span>
-          </div>
-          <pre class="cs-preview-code"><code id="cs-wizard-preview-code"></code></pre>
+        <div class="cs-wizard-preview flex flex-col min-h-0 p-4">
+          <div id="cs-wizard-preview-host" class="flex-1 min-h-0 flex flex-col"></div>
         </div>
       </div>
     `;
       modalCtrl.footerEl.innerHTML = `
       <div class="flex justify-end gap-2 w-full">
-        <button id="cs-wizard-cancel-btn" class="cs-traefik-btn cs-traefik-btn-secondary">\u041E\u0442\u043C\u0435\u043D\u0430</button>
-        <button id="cs-wizard-submit-btn" class="cs-traefik-btn cs-traefik-btn-primary">
-          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-          </svg>
-          <span id="cs-wizard-submit-label">${currentMode === "service" ? "\u0421\u043E\u0437\u0434\u0430\u0442\u044C ser-\u0444\u0430\u0439\u043B \u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u044C" : "\u0421\u043E\u0437\u0434\u0430\u0442\u044C mw-\u0444\u0430\u0439\u043B \u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u044C"}</span>
-        </button>
+        <div id="cs-wizard-cancel-host"></div>
+        <div id="cs-wizard-submit-host"></div>
       </div>
     `;
       bindEvents();
@@ -2444,10 +2489,7 @@ ${cidrLines}
     function renderServiceForm() {
       return `
       <div class="cs-form-group">
-        <label class="cs-form-label">\u0418\u043C\u044F \u0441\u0435\u0440\u0432\u0438\u0441\u0430 (slug)</label>
-        <input type="text" id="cs-wizard-name" class="cs-form-input" value="${escapeHtml3(
-        serviceState.name
-      )}" placeholder="jellyfin, vaultwarden, api..." />
+        <div id="cs-wizard-name-host"></div>
         <div class="cs-form-hint">\u0411\u0443\u0434\u0435\u0442 \u0441\u043E\u0437\u0434\u0430\u043D \u0444\u0430\u0439\u043B: <code id="cs-wizard-target-filename">${getTargetServiceFilename(
         serviceState.rulesSubdir,
         serviceState.name
@@ -2455,17 +2497,11 @@ ${cidrLines}
       </div>
 
       <div class="cs-form-group">
-        <label class="cs-form-label">\u0414\u043E\u043C\u0435\u043D / Host</label>
-        <input type="text" id="cs-wizard-host" class="cs-form-input" value="${escapeHtml3(
-        serviceState.host
-      )}" placeholder="subdomain.domain.tld" />
+        <div id="cs-wizard-host-host"></div>
       </div>
 
       <div class="cs-form-group">
-        <label class="cs-form-label">\u0411\u044D\u043A\u0435\u043D\u0434 URL (loadBalancer)</label>
-        <input type="text" id="cs-wizard-url" class="cs-form-input" value="${escapeHtml3(
-        serviceState.targetUrl
-      )}" placeholder="http://192.168.1.50:8080" />
+        <div id="cs-wizard-url-host"></div>
       </div>
 
       <div class="cs-form-row">
@@ -2474,20 +2510,14 @@ ${cidrLines}
           <div id="cs-wizard-entrypoint-host"></div>
         </div>
         <div class="cs-form-group cs-col-6">
-          <label class="cs-form-label">\u041A\u0430\u0442\u0430\u043B\u043E\u0433 \u043F\u0440\u0430\u0432\u0438\u043B</label>
-          <input type="text" id="cs-wizard-rules-dir" class="cs-form-input" value="${escapeHtml3(
-        serviceState.rulesSubdir || "rules"
-      )}" />
+          <div id="cs-wizard-rules-dir-host"></div>
         </div>
       </div>
 
       <div class="cs-form-group cs-tls-box">
         <div id="cs-wizard-tls-host"></div>
         <div id="cs-wizard-tls-fields" style="${serviceState.enableTls ? "" : "display:none;"}margin-top:8px;">
-          <label class="cs-form-label-sub">CertResolver</label>
-          <input type="text" id="cs-wizard-cert-resolver" class="cs-form-input" value="${escapeHtml3(
-        serviceState.certResolver
-      )}" placeholder="letsencrypt" />
+          <div id="cs-wizard-cert-resolver-host"></div>
         </div>
       </div>
 
@@ -2531,8 +2561,7 @@ ${cidrLines}
       </div>
 
       <div class="cs-form-group" style="margin-top: 6px;">
-        <label class="cs-form-label">\u0418\u043C\u044F Middleware</label>
-        <input type="text" id="cs-bp-name-input" class="cs-form-input" value="${escapeHtml3(blueprintName)}" />
+        <div id="cs-bp-name-host"></div>
         <div class="cs-form-hint">\u0411\u0443\u0434\u0435\u0442 \u0441\u043E\u0437\u0434\u0430\u043D \u0444\u0430\u0439\u043B: <code id="cs-wizard-target-filename">${getTargetMiddlewareFilename(
         serviceState.rulesSubdir,
         blueprintName
@@ -2542,7 +2571,6 @@ ${cidrLines}
       <!-- Dynamic Blueprint Fields -->
       <div class="cs-bp-fields-box">
         ${currentBp.fields.map((f) => {
-        const val = blueprintParams[f.key] !== void 0 ? blueprintParams[f.key] : f.defaultValue;
         if (f.type === "boolean") {
           return `
                 <div class="cs-form-group">
@@ -2550,76 +2578,119 @@ ${cidrLines}
                   ${f.hint ? `<div class="cs-form-hint">${escapeHtml3(f.hint)}</div>` : ""}
                 </div>
               `;
-        } else if (f.type === "textarea") {
-          return `
-                <div class="cs-form-group">
-                  <label class="cs-form-label">${escapeHtml3(f.label)}</label>
-                  <textarea class="cs-form-input cs-form-textarea cs-bp-field" data-field-key="${f.key}" rows="3" placeholder="${escapeHtml3(
-            f.placeholder || ""
-          )}">${escapeHtml3(String(val))}</textarea>
-                  ${f.hint ? `<div class="cs-form-hint">${escapeHtml3(f.hint)}</div>` : ""}
-                </div>
-              `;
-        } else {
-          return `
-                <div class="cs-form-group">
-                  <label class="cs-form-label">${escapeHtml3(f.label)}</label>
-                  <input type="${f.type === "number" ? "number" : "text"}" class="cs-form-input cs-bp-field" data-field-key="${f.key}" value="${escapeHtml3(String(val))}" placeholder="${escapeHtml3(f.placeholder || "")}" />
-                  ${f.hint ? `<div class="cs-form-hint">${escapeHtml3(f.hint)}</div>` : ""}
-                </div>
-              `;
         }
+        return `
+              <div class="cs-form-group">
+                <div class="cs-bp-field-host" data-field-key="${f.key}"></div>
+                ${f.hint ? `<div class="cs-form-hint">${escapeHtml3(f.hint)}</div>` : ""}
+              </div>
+            `;
       }).join("")}
       </div>
     `;
     }
     function updatePreview() {
-      const codeEl = modal.querySelector("#cs-wizard-preview-code");
-      const badgeEl = modal.querySelector("#cs-preview-badge-type");
       const targetEl = modal.querySelector("#cs-wizard-target-filename");
       if (currentMode === "service") {
         const yaml = generateServiceYaml(serviceState);
-        if (codeEl) codeEl.textContent = yaml;
-        if (badgeEl) badgeEl.textContent = "Traefik Service";
+        previewCodeCtrl?.setCode?.(yaml);
         if (targetEl) targetEl.textContent = getTargetServiceFilename(serviceState.rulesSubdir, serviceState.name);
       } else {
         const yaml = generateMiddlewareYaml(selectedBlueprintType, blueprintName, blueprintParams);
-        if (codeEl) codeEl.textContent = yaml;
-        if (badgeEl) badgeEl.textContent = "Traefik Middleware";
+        previewCodeCtrl?.setCode?.(yaml);
         if (targetEl) targetEl.textContent = getTargetMiddlewareFilename(serviceState.rulesSubdir, blueprintName);
       }
     }
     function bindEvents() {
       const close = () => modalCtrl.close();
-      modalCtrl.footerEl.querySelector("#cs-wizard-cancel-btn")?.addEventListener("click", close);
-      modal.querySelector("#cs-mode-btn-service")?.addEventListener("click", () => {
-        if (currentMode !== "service") {
-          currentMode = "service";
-          renderModal();
-        }
-      });
-      modal.querySelector("#cs-mode-btn-blueprint")?.addEventListener("click", () => {
-        if (currentMode !== "blueprint") {
-          currentMode = "blueprint";
-          renderModal();
-        }
-      });
+      const modeTabsHost = modal.querySelector("#cs-wizard-mode-tabs-host");
+      if (modeTabsHost) {
+        uiControllers.push(
+          cs.ui.renderPillTabs(modeTabsHost, {
+            variant: "filters",
+            size: "sm",
+            activeId: currentMode,
+            items: [
+              { id: "service", label: "\u0421\u0435\u0440\u0432\u0438\u0441 (ser-*.yml)" },
+              { id: "blueprint", label: "\u0420\u0435\u0446\u0435\u043F\u0442\u044B Middleware (mw-*.yml)" }
+            ],
+            onChange: (id) => {
+              const nextMode = id === "blueprint" ? "blueprint" : "service";
+              if (currentMode !== nextMode) {
+                currentMode = nextMode;
+                renderModal();
+              }
+            }
+          })
+        );
+      }
+      const previewHost = modal.querySelector("#cs-wizard-preview-host");
+      if (previewHost) {
+        previewCodeCtrl = cs.ui.renderCodeBlock(previewHost, {
+          code: "",
+          title: currentMode === "service" ? "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 YAML (Traefik Service)" : "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 YAML (Traefik Middleware)",
+          language: "yaml",
+          copyable: true,
+          maxHeight: "100%",
+          className: "flex-1 min-h-0"
+        });
+        uiControllers.push(previewCodeCtrl);
+      }
+      uiControllers.push(
+        cs.ui.renderButton(modalCtrl.footerEl.querySelector("#cs-wizard-cancel-host"), {
+          label: "\u041E\u0442\u043C\u0435\u043D\u0430",
+          variant: "secondary",
+          size: "sm",
+          onClick: close
+        })
+      );
       if (currentMode === "service") {
-        const nameInput = modal.querySelector("#cs-wizard-name");
-        nameInput?.addEventListener("input", () => {
-          serviceState.name = nameInput.value.trim().toLowerCase().replace(/[^a-z0-9\-]/g, "-");
-          updatePreview();
-        });
-        const hostInput = modal.querySelector("#cs-wizard-host");
-        hostInput?.addEventListener("input", () => {
-          serviceState.host = hostInput.value.trim();
-          updatePreview();
-        });
-        const urlInput = modal.querySelector("#cs-wizard-url");
-        urlInput?.addEventListener("input", () => {
-          serviceState.targetUrl = urlInput.value.trim();
-          updatePreview();
-        });
+        uiControllers.push(
+          cs.ui.renderInput(modal.querySelector("#cs-wizard-name-host"), {
+            label: "\u0418\u043C\u044F \u0441\u0435\u0440\u0432\u0438\u0441\u0430 (slug)",
+            value: serviceState.name,
+            placeholder: "jellyfin, vaultwarden, api...",
+            onChange: (val) => {
+              serviceState.name = val.trim().toLowerCase().replace(/[^a-z0-9\-]/g, "-");
+              updatePreview();
+            }
+          }),
+          cs.ui.renderInput(modal.querySelector("#cs-wizard-host-host"), {
+            label: "\u0414\u043E\u043C\u0435\u043D / Host",
+            value: serviceState.host,
+            placeholder: "subdomain.domain.tld",
+            onChange: (val) => {
+              serviceState.host = val.trim();
+              updatePreview();
+            }
+          }),
+          cs.ui.renderInput(modal.querySelector("#cs-wizard-url-host"), {
+            label: "\u0411\u044D\u043A\u0435\u043D\u0434 URL (loadBalancer)",
+            value: serviceState.targetUrl,
+            placeholder: "http://192.168.1.50:8080",
+            onChange: (val) => {
+              serviceState.targetUrl = val.trim();
+              updatePreview();
+            }
+          }),
+          cs.ui.renderInput(modal.querySelector("#cs-wizard-rules-dir-host"), {
+            label: "\u041A\u0430\u0442\u0430\u043B\u043E\u0433 \u043F\u0440\u0430\u0432\u0438\u043B",
+            value: serviceState.rulesSubdir || "rules",
+            onChange: (val) => {
+              serviceState.rulesSubdir = val.trim();
+              updatePreview();
+            }
+          }),
+          cs.ui.renderInput(modal.querySelector("#cs-wizard-cert-resolver-host"), {
+            label: "CertResolver",
+            value: serviceState.certResolver,
+            placeholder: "letsencrypt",
+            onChange: (val) => {
+              serviceState.certResolver = val.trim();
+              updatePreview();
+            }
+          })
+        );
         const epHost = modal.querySelector("#cs-wizard-entrypoint-host");
         if (epHost) {
           uiControllers.push(
@@ -2638,11 +2709,6 @@ ${cidrLines}
             })
           );
         }
-        const rulesDirInput = modal.querySelector("#cs-wizard-rules-dir");
-        rulesDirInput?.addEventListener("input", () => {
-          serviceState.rulesSubdir = rulesDirInput.value.trim();
-          updatePreview();
-        });
         const tlsFields = modal.querySelector("#cs-wizard-tls-fields");
         const tlsHost = modal.querySelector("#cs-wizard-tls-host");
         if (tlsHost) {
@@ -2659,11 +2725,6 @@ ${cidrLines}
             })
           );
         }
-        const certInput = modal.querySelector("#cs-wizard-cert-resolver");
-        certInput?.addEventListener("input", () => {
-          serviceState.certResolver = certInput.value.trim();
-          updatePreview();
-        });
         modal.querySelectorAll(".cs-mw-check-host").forEach((host) => {
           const mwId = host.getAttribute("data-mw-id") || "";
           const card = host.closest(".cs-mw-checkbox-card");
@@ -2702,11 +2763,19 @@ ${cidrLines}
             }
           });
         });
-        const bpNameInput = modal.querySelector("#cs-bp-name-input");
-        bpNameInput?.addEventListener("input", () => {
-          blueprintName = bpNameInput.value.trim().toLowerCase().replace(/[^a-z0-9\-]/g, "-");
-          updatePreview();
-        });
+        const bpNameHost = modal.querySelector("#cs-bp-name-host");
+        if (bpNameHost) {
+          uiControllers.push(
+            cs.ui.renderInput(bpNameHost, {
+              label: "\u0418\u043C\u044F Middleware",
+              value: blueprintName,
+              onChange: (val) => {
+                blueprintName = val.trim().toLowerCase().replace(/[^a-z0-9\-]/g, "-");
+                updatePreview();
+              }
+            })
+          );
+        }
         modal.querySelectorAll(".cs-bp-checkbox-host").forEach((host) => {
           const key = host.getAttribute("data-field-key") || "";
           const label = host.getAttribute("data-field-label") || key;
@@ -2723,85 +2792,116 @@ ${cidrLines}
             })
           );
         });
-        const fieldInputs = modal.querySelectorAll(".cs-bp-field");
-        fieldInputs.forEach((el) => {
-          const key = el.getAttribute("data-field-key");
-          if (!key) return;
-          const sync = () => {
-            blueprintParams[key] = el.value;
-            updatePreview();
-          };
-          el.addEventListener("input", sync);
-          el.addEventListener("change", sync);
+        const currentBp = MIDDLEWARE_BLUEPRINTS.find((b) => b.type === selectedBlueprintType) || MIDDLEWARE_BLUEPRINTS[0];
+        modal.querySelectorAll(".cs-bp-field-host").forEach((host) => {
+          const key = host.getAttribute("data-field-key");
+          const field = currentBp.fields.find((f) => f.key === key);
+          if (!key || !field) return;
+          const val = blueprintParams[field.key] !== void 0 ? String(blueprintParams[field.key]) : String(field.defaultValue);
+          if (field.type === "textarea") {
+            uiControllers.push(
+              cs.ui.renderTextarea(host, {
+                label: field.label,
+                value: val,
+                rows: 3,
+                placeholder: field.placeholder || "",
+                onChange: (v) => {
+                  blueprintParams[key] = v;
+                  updatePreview();
+                }
+              })
+            );
+          } else {
+            uiControllers.push(
+              cs.ui.renderInput(host, {
+                label: field.label,
+                type: field.type === "number" ? "number" : "text",
+                value: val,
+                placeholder: field.placeholder || "",
+                onChange: (v) => {
+                  blueprintParams[key] = v;
+                  updatePreview();
+                }
+              })
+            );
+          }
         });
       }
-      const submitBtn = modalCtrl.footerEl.querySelector("#cs-wizard-submit-btn");
-      submitBtn?.addEventListener("click", async () => {
-        const cs2 = window.ConfigStudio;
-        if (currentMode === "service") {
-          if (!serviceState.name) {
-            alert("\u041F\u043E\u0436\u0430\u043B\u0443\u0439\u0441\u0442\u0430, \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u0438\u043C\u044F \u0441\u0435\u0440\u0432\u0438\u0441\u0430");
-            return;
-          }
-          submitBtn.disabled = true;
-          submitBtn.textContent = "\u0421\u043E\u0437\u0434\u0430\u043D\u0438\u0435...";
-          const targetPath = getTargetServiceFilename(serviceState.rulesSubdir, serviceState.name);
-          const yamlContent = generateServiceYaml(serviceState);
-          try {
-            if (cs2?.createFile) {
-              await cs2.createFile(targetPath, yamlContent);
-              await cs2.refreshFiles?.();
-              await indexer.scanWorkspace();
-              cs2.showNotification?.(`\u0421\u0435\u0440\u0432\u0438\u0441 '${serviceState.name}' \u0443\u0441\u043F\u0435\u0448\u043D\u043E \u0441\u043E\u0437\u0434\u0430\u043D \u0432 ${targetPath}`, "success");
+      const submitLabel = currentMode === "service" ? "\u0421\u043E\u0437\u0434\u0430\u0442\u044C ser-\u0444\u0430\u0439\u043B \u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u044C" : "\u0421\u043E\u0437\u0434\u0430\u0442\u044C mw-\u0444\u0430\u0439\u043B \u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u044C";
+      const submitHost = modalCtrl.footerEl.querySelector("#cs-wizard-submit-host");
+      if (submitHost) {
+        submitCtrl = cs.ui.renderButton(submitHost, {
+          label: submitLabel,
+          variant: "primary",
+          size: "sm",
+          onClick: async () => {
+            if (currentMode === "service") {
+              if (!serviceState.name) {
+                notifyError("\u041F\u043E\u0436\u0430\u043B\u0443\u0439\u0441\u0442\u0430, \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u0438\u043C\u044F \u0441\u0435\u0440\u0432\u0438\u0441\u0430");
+                return;
+              }
+              submitCtrl?.setLoading?.(true);
+              submitCtrl?.setLabel?.("\u0421\u043E\u0437\u0434\u0430\u043D\u0438\u0435...");
+              const targetPath = getTargetServiceFilename(serviceState.rulesSubdir, serviceState.name);
+              const yamlContent = generateServiceYaml(serviceState);
+              try {
+                if (cs?.createFile) {
+                  await cs.createFile(targetPath, yamlContent);
+                  await cs.refreshFiles?.();
+                  await indexer.scanWorkspace();
+                  cs.showNotification?.(`\u0421\u0435\u0440\u0432\u0438\u0441 '${serviceState.name}' \u0443\u0441\u043F\u0435\u0448\u043D\u043E \u0441\u043E\u0437\u0434\u0430\u043D \u0432 ${targetPath}`, "success");
+                } else {
+                  await fetch("/api/fs/file", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "X-ConfigStudio-Web": "1" },
+                    body: JSON.stringify({ path: targetPath, content: yamlContent })
+                  });
+                  await indexer.scanWorkspace();
+                  cs?.openFile?.(targetPath, { line: 1, highlight: true });
+                }
+                close();
+                if (onCreated) onCreated(targetPath);
+              } catch (err) {
+                notifyError(`\u041E\u0448\u0438\u0431\u043A\u0430 \u043F\u0440\u0438 \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u0438 \u0441\u0435\u0440\u0432\u0438\u0441\u0430: ${err.message}`);
+                submitCtrl?.setLoading?.(false);
+                submitCtrl?.setLabel?.(submitLabel);
+              }
             } else {
-              await fetch("/api/fs/file", {
-                method: "POST",
-                headers: { "Content-Type": "application/json", "X-ConfigStudio-Web": "1" },
-                body: JSON.stringify({ path: targetPath, content: yamlContent })
-              });
-              await indexer.scanWorkspace();
-              cs2?.openFile?.(targetPath, { line: 1, highlight: true });
+              if (!blueprintName) {
+                notifyError("\u041F\u043E\u0436\u0430\u043B\u0443\u0439\u0441\u0442\u0430, \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u0438\u043C\u044F middleware");
+                return;
+              }
+              submitCtrl?.setLoading?.(true);
+              submitCtrl?.setLabel?.("\u0421\u043E\u0437\u0434\u0430\u043D\u0438\u0435...");
+              const targetPath = getTargetMiddlewareFilename(serviceState.rulesSubdir, blueprintName);
+              const yamlContent = generateMiddlewareYaml(selectedBlueprintType, blueprintName, blueprintParams);
+              try {
+                if (cs?.createFile) {
+                  await cs.createFile(targetPath, yamlContent);
+                  await cs.refreshFiles?.();
+                  await indexer.scanWorkspace();
+                  cs.showNotification?.(`Middleware '${blueprintName}' \u0443\u0441\u043F\u0435\u0448\u043D\u043E \u0441\u043E\u0437\u0434\u0430\u043D \u0432 ${targetPath}`, "success");
+                } else {
+                  await fetch("/api/fs/file", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "X-ConfigStudio-Web": "1" },
+                    body: JSON.stringify({ path: targetPath, content: yamlContent })
+                  });
+                  await indexer.scanWorkspace();
+                  cs?.openFile?.(targetPath, { line: 1, highlight: true });
+                }
+                close();
+                if (onCreated) onCreated(targetPath);
+              } catch (err) {
+                notifyError(`\u041E\u0448\u0438\u0431\u043A\u0430 \u043F\u0440\u0438 \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u0438 middleware: ${err.message}`);
+                submitCtrl?.setLoading?.(false);
+                submitCtrl?.setLabel?.(submitLabel);
+              }
             }
-            close();
-            if (onCreated) onCreated(targetPath);
-          } catch (err) {
-            alert(`\u041E\u0448\u0438\u0431\u043A\u0430 \u043F\u0440\u0438 \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u0438 \u0441\u0435\u0440\u0432\u0438\u0441\u0430: ${err.message}`);
-            submitBtn.disabled = false;
-            submitBtn.textContent = "\u0421\u043E\u0437\u0434\u0430\u0442\u044C ser-\u0444\u0430\u0439\u043B \u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u044C";
           }
-        } else {
-          if (!blueprintName) {
-            alert("\u041F\u043E\u0436\u0430\u043B\u0443\u0439\u0441\u0442\u0430, \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u0438\u043C\u044F middleware");
-            return;
-          }
-          submitBtn.disabled = true;
-          submitBtn.textContent = "\u0421\u043E\u0437\u0434\u0430\u043D\u0438\u0435...";
-          const targetPath = getTargetMiddlewareFilename(serviceState.rulesSubdir, blueprintName);
-          const yamlContent = generateMiddlewareYaml(selectedBlueprintType, blueprintName, blueprintParams);
-          try {
-            if (cs2?.createFile) {
-              await cs2.createFile(targetPath, yamlContent);
-              await cs2.refreshFiles?.();
-              await indexer.scanWorkspace();
-              cs2.showNotification?.(`Middleware '${blueprintName}' \u0443\u0441\u043F\u0435\u0448\u043D\u043E \u0441\u043E\u0437\u0434\u0430\u043D \u0432 ${targetPath}`, "success");
-            } else {
-              await fetch("/api/fs/file", {
-                method: "POST",
-                headers: { "Content-Type": "application/json", "X-ConfigStudio-Web": "1" },
-                body: JSON.stringify({ path: targetPath, content: yamlContent })
-              });
-              await indexer.scanWorkspace();
-              cs2?.openFile?.(targetPath, { line: 1, highlight: true });
-            }
-            close();
-            if (onCreated) onCreated(targetPath);
-          } catch (err) {
-            alert(`\u041E\u0448\u0438\u0431\u043A\u0430 \u043F\u0440\u0438 \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u0438 middleware: ${err.message}`);
-            submitBtn.disabled = false;
-            submitBtn.textContent = "\u0421\u043E\u0437\u0434\u0430\u0442\u044C mw-\u0444\u0430\u0439\u043B \u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u044C";
-          }
-        }
-      });
+        });
+        uiControllers.push(submitCtrl);
+      }
     }
     renderModal();
   }

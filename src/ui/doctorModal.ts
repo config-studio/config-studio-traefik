@@ -6,8 +6,12 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
   let issuesTableCtrl: any = null;
   let runtimeErrListCtrl: any = null;
   let unloadedListCtrl: any = null;
+  const uiControllers: Array<{ destroy?: () => void }> = [];
 
   const cleanupDoctorControllers = () => {
+    while (uiControllers.length > 0) {
+      uiControllers.pop()?.destroy?.();
+    }
     issuesTableCtrl?.destroy?.();
     issuesTableCtrl = null;
     runtimeErrListCtrl?.destroy?.();
@@ -43,49 +47,28 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
   let isExecutingSsh = false;
 
   function render() {
+    cleanupDoctorControllers();
     const cs = (window as any).ConfigStudio;
     const { localSummary, issues, apiStatus, overallStatus } = report;
 
-    let overallBadgeClass = 'cs-status-healthy';
+    let badgeStatus: 'success' | 'warning' | 'error' = 'success';
     let overallBadgeText = 'HEALTHY: Все ссылки и правила в норме';
     if (overallStatus === 'error' || apiStatus.runtimeErrors.length > 0) {
-      overallBadgeClass = 'cs-status-error';
+      badgeStatus = 'error';
       overallBadgeText = 'ISSUES FOUND: Обнаружены критические ошибки';
     } else if (overallStatus === 'warning' || (apiStatus.checked && !apiStatus.reachable)) {
-      overallBadgeClass = 'cs-status-warning';
+      badgeStatus = 'warning';
       overallBadgeText = 'WARNING: Обнаружены предупреждения';
     }
 
     modalCtrl.headerActionsEl.innerHTML = `
-      <span class="cs-doctor-badge ${overallBadgeClass}">${overallBadgeText}</span>
-      <button id="cs-doctor-rescan-btn" class="cs-traefik-btn cs-traefik-btn-secondary" title="Обновить аудит">
-        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-        </svg>
-        Пересканировать
-      </button>
+      <div id="cs-doctor-status-host"></div>
+      <div id="cs-doctor-rescan-host"></div>
     `;
 
     modal.innerHTML = `
       <!-- Metrics Row -->
-      <div class="cs-doctor-metrics-grid">
-        <div class="cs-doctor-metric-card">
-          <div class="cs-metric-num">${localSummary.routersCount}</div>
-          <div class="cs-metric-label">Маршрутизаторы (Routers)</div>
-        </div>
-        <div class="cs-doctor-metric-card">
-          <div class="cs-metric-num">${localSummary.servicesCount}</div>
-          <div class="cs-metric-label">Сервисы бэкенда (Services)</div>
-        </div>
-        <div class="cs-doctor-metric-card">
-          <div class="cs-metric-num">${localSummary.middlewaresCount}</div>
-          <div class="cs-metric-label">Правила (Middlewares)</div>
-        </div>
-        <div class="cs-doctor-metric-card ${localSummary.errorsCount > 0 ? 'cs-metric-error' : localSummary.warningsCount > 0 ? 'cs-metric-warn' : 'cs-metric-ok'}">
-          <div class="cs-metric-num">${localSummary.issuesCount}</div>
-          <div class="cs-metric-label">Замечаний линтера (${localSummary.errorsCount} ош., ${localSummary.warningsCount} пред.)</div>
-        </div>
-      </div>
+      <div id="cs-doctor-metrics-host" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4 shrink-0"></div>
 
       <!-- Main Scrollable Body -->
       <div class="cs-doctor-body">
@@ -103,17 +86,7 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
 
           ${
             issues.length === 0
-              ? `
-            <div class="cs-doctor-clean-state">
-              <div class="cs-clean-icon">
-                <svg width="32" height="32" fill="none" stroke="#10b981" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                </svg>
-              </div>
-              <div class="cs-clean-title">Ошибок целостности не обнаружено</div>
-              <div class="cs-clean-desc">Все ссылки на middlewares (@file) и бэкенд-сервисы валидны. Коллизий Host() на одинаковых EntryPoints без приоритета не найдено.</div>
-            </div>
-          `
+              ? `<div id="cs-doctor-clean-host"></div>`
               : `<div id="cs-doctor-issues-table-host"></div>`
           }
         </div>
@@ -127,63 +100,24 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
               </svg>
               Диагностика рантайма Traefik
             </div>
-            <div class="cs-traefik-filter-tabs">
-              <button id="cs-diag-tab-api" class="cs-traefik-filter-tab ${activeDiagMode === 'api' ? 'active' : ''}">
-                REST API (8080)
-              </button>
-              <button id="cs-diag-tab-ssh" class="cs-traefik-filter-tab ${activeDiagMode === 'ssh' ? 'active' : ''}">
-                Remote SSH Exec
-              </button>
-            </div>
+            <div id="cs-diag-tabs-host"></div>
           </div>
 
           ${
             activeDiagMode === 'api'
               ? `
-          <div style="display: flex; justify-content: flex-end; margin-bottom: 10px;">
-            <div class="cs-api-input-wrap">
-              <input type="text" id="cs-doctor-api-url" class="cs-api-input" value="${escapeHtml(
-                apiStatus.url || defaultApiUrl
-              )}" placeholder="http://localhost:8080" />
-              <button id="cs-doctor-test-api-btn" class="cs-traefik-btn cs-traefik-btn-primary" ${
-                isCheckingApi ? 'disabled' : ''
-              }>
-                ${isCheckingApi ? 'Проверка...' : 'Проверить API'}
-              </button>
-            </div>
+          <div class="flex flex-wrap items-center justify-end gap-2 mb-3">
+            <div id="cs-doctor-api-url-host" class="w-full sm:w-72"></div>
+            <div id="cs-doctor-test-api-host"></div>
           </div>
 
           <div class="cs-api-results-box">
             ${
               !apiStatus.checked
-                ? `
-              <div class="cs-doctor-hint-box">
-                <svg width="18" height="18" fill="none" stroke="#38bdf8" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                </svg>
-                <span>Нажмите <strong>«Проверить API»</strong> для прямого запроса к рантайму Traefik (эндпоинты <code>/api/version</code>, <code>/api/overview</code>, <code>/api/rawdata</code>).</span>
-              </div>
-            `
+                ? `<div id="cs-doctor-api-hint-host"></div>`
                 : apiStatus.reachable
                 ? `
-              <div class="cs-api-details-grid">
-                <div class="cs-api-detail-item">
-                  <div class="cs-detail-label">Версия Traefik</div>
-                  <div class="cs-detail-val"><code>${escapeHtml(apiStatus.version || 'Unknown')}</code></div>
-                </div>
-                <div class="cs-api-detail-item">
-                  <div class="cs-detail-label">Активных Routers (HTTP)</div>
-                  <div class="cs-detail-val">${apiStatus.overview?.httpRoutersTotal ?? 'н/д'}</div>
-                </div>
-                <div class="cs-api-detail-item">
-                  <div class="cs-detail-label">Активных Services (HTTP)</div>
-                  <div class="cs-detail-val">${apiStatus.overview?.httpServicesTotal ?? 'н/д'}</div>
-                </div>
-                <div class="cs-api-detail-item">
-                  <div class="cs-detail-label">Активных Middlewares (HTTP)</div>
-                  <div class="cs-detail-val">${apiStatus.overview?.httpMiddlewaresTotal ?? 'н/д'}</div>
-                </div>
-              </div>
+              <div id="cs-api-details-host" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3"></div>
 
               ${
                 apiStatus.runtimeErrors.length > 0
@@ -193,11 +127,7 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
                   <div id="cs-doctor-runtime-errors-host"></div>
                 </div>
               `
-                  : `
-                <div class="cs-runtime-ok-alert">
-                  Все конфигурации в памяти Traefik работают штатно (статус enabled, 0 ошибок компиляции).
-                </div>
-              `
+                  : `<div id="cs-doctor-api-ok-host"></div>`
               }
 
               ${
@@ -211,79 +141,27 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
                   : ''
               }
             `
-                : `
-              <div class="cs-api-error-card">
-                <div class="cs-error-icon">
-                  <svg width="24" height="24" fill="none" stroke="#ef4444" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
-                  </svg>
-                </div>
-                <div>
-                  <div class="cs-error-title">Traefik API недоступен по адресу: <code>${escapeHtml(apiStatus.url)}</code></div>
-                  <div class="cs-error-desc">${escapeHtml(apiStatus.error || 'Connection failed')}</div>
-                  <div class="cs-error-hint">
-                    Убедитесь, что Traefik запущен и в его конфигурации разрешен REST API:<br/>
-                    <code>api: { insecure: true, dashboard: true }</code> (порт 8080 по умолчанию).
-                  </div>
-                </div>
-              </div>
-            `
+                : `<div id="cs-doctor-api-err-host"></div>`
             }
           </div>
           `
               : `
           <div class="cs-ssh-exec-box">
-            <div class="cs-ssh-inputs-row" style="display: flex; gap: 8px; margin-bottom: 12px;">
-              <input type="text" id="cs-doctor-ssh-host" class="cs-api-input" style="width: 170px;" value="${escapeHtml(
-                remoteSshStatus.hostId || 'localhost'
-              )}" placeholder="Host ID / localhost" title="ID узла из флота серверов или localhost" />
-              <input type="text" id="cs-doctor-ssh-cmd" class="cs-api-input" style="flex: 1;" value="${escapeHtml(
-                remoteSshStatus.command || 'docker exec traefik traefik healthcheck'
-              )}" placeholder="docker exec traefik traefik healthcheck" />
-              <button id="cs-doctor-run-ssh-btn" class="cs-traefik-btn cs-traefik-btn-primary" ${
-                isExecutingSsh ? 'disabled' : ''
-              }>
-                ${isExecutingSsh ? 'Выполнение...' : 'Запустить SSH Exec'}
-              </button>
+            <div class="flex flex-wrap items-center gap-2 mb-3">
+              <div id="cs-doctor-ssh-host-host" class="w-44"></div>
+              <div id="cs-doctor-ssh-cmd-host" class="flex-1 min-w-[220px]"></div>
+              <div id="cs-doctor-run-ssh-host"></div>
             </div>
 
             ${
               !remoteSshStatus.checked
-                ? `
-              <div class="cs-doctor-hint-box">
-                <svg width="18" height="18" fill="none" stroke="#38bdf8" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                </svg>
-                <span>Удаленная проверка конфигурации и здоровья контейнера Traefik через неинтерактивный эндпоинт ядра <code>POST /api/ssh/exec</code>. Выполняет <code>traefik healthcheck</code> или <code>traefik version</code> на удаленном сервере.</span>
-              </div>
-            `
+                ? `<div id="cs-doctor-ssh-hint-host"></div>`
                 : remoteSshStatus.available
                 ? `
-              <div class="cs-runtime-ok-alert" style="margin-bottom: 8px;">
-                Команда успешно выполнена на узле <strong>${escapeHtml(
-                  remoteSshStatus.hostId || ''
-                )}</strong> (Код возврата: ${remoteSshStatus.exitCode}, Время: ${remoteSshStatus.durationMs}ms)
-              </div>
-              <pre class="cs-preview-code" style="max-height: 200px; background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(51, 65, 85, 0.6); border-radius: 6px;"><code>${escapeHtml(
-                remoteSshStatus.stdout || remoteSshStatus.stderr || 'No output'
-              )}</code></pre>
+              <div id="cs-doctor-ssh-ok-host" class="mb-2"></div>
+              <div id="cs-doctor-ssh-log-host"></div>
             `
-                : `
-              <div class="cs-api-error-card">
-                <div class="cs-error-icon">
-                  <svg width="24" height="24" fill="none" stroke="#f59e0b" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
-                  </svg>
-                </div>
-                <div>
-                  <div class="cs-error-title" style="color: #fbbf24;">Эндпоинт POST /api/ssh/exec пока не активен в ядре</div>
-                  <div class="cs-error-desc">${escapeHtml(remoteSshStatus.error || '')}</div>
-                  <div class="cs-error-hint">
-                    Клиентский вызов полностью реализован в расширении Traefik. Как только бэкенд ядра Config Studio добавит сервис <code>ExecuteCommand</code> (запланирован в спринте ядра v2.3), удаленный SSH-аудит заработает автоматически.
-                  </div>
-                </div>
-              </div>
-            `
+                : `<div id="cs-doctor-ssh-err-host"></div>`
             }
           </div>
           `
@@ -294,25 +172,161 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
 
     modalCtrl.footerEl.innerHTML = `
       <div class="flex justify-end gap-2 w-full">
-        <button id="cs-doctor-matrix-btn" class="cs-traefik-btn cs-traefik-btn-secondary">
-          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/>
-          </svg>
-          Матрица правил
-        </button>
-        <button id="cs-doctor-dashboard-btn" class="cs-traefik-btn cs-traefik-btn-secondary">
-          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
-          </svg>
-          Открыть Dashboard
-        </button>
-        <button id="cs-doctor-footer-close-btn" class="cs-traefik-btn cs-traefik-btn-primary">
-          Закрыть
-        </button>
+        <div id="cs-doctor-matrix-host"></div>
+        <div id="cs-doctor-dashboard-host"></div>
+        <div id="cs-doctor-close-host"></div>
       </div>
     `;
 
-    cleanupDoctorControllers();
+    const statusHost = modalCtrl.headerActionsEl.querySelector('#cs-doctor-status-host') as HTMLElement | null;
+    if (statusHost) {
+      uiControllers.push(
+        cs.ui.renderStatusBadge(statusHost, {
+          text: overallBadgeText,
+          status: badgeStatus,
+          dot: true,
+          size: 'xs',
+        })
+      );
+    }
+
+    const metricsHost = modal.querySelector('#cs-doctor-metrics-host') as HTMLElement | null;
+    if (metricsHost) {
+      const mountMetric = (cfg: any) => {
+        const slot = document.createElement('div');
+        metricsHost.appendChild(slot);
+        uiControllers.push(cs.ui.renderStatCard(slot, cfg));
+      };
+      mountMetric({ label: 'Маршрутизаторы (Routers)', value: localSummary.routersCount, tone: 'neutral', dense: true });
+      mountMetric({ label: 'Сервисы бэкенда (Services)', value: localSummary.servicesCount, tone: 'neutral', dense: true });
+      mountMetric({ label: 'Правила (Middlewares)', value: localSummary.middlewaresCount, tone: 'neutral', dense: true });
+      mountMetric({
+        label: `Замечаний (${localSummary.errorsCount} ош., ${localSummary.warningsCount} пред.)`,
+        value: localSummary.issuesCount,
+        tone: localSummary.errorsCount > 0 ? 'error' : localSummary.warningsCount > 0 ? 'warning' : 'success',
+        dense: true,
+      });
+    }
+
+    const cleanHost = modal.querySelector('#cs-doctor-clean-host') as HTMLElement | null;
+    if (cleanHost) {
+      uiControllers.push(
+        cs.ui.renderEmptyState(cleanHost, {
+          title: 'Ошибок целостности не обнаружено',
+          description: 'Все ссылки на middlewares (@file) и бэкенд-сервисы валидны. Коллизий Host() на одинаковых EntryPoints без приоритета не найдено.',
+        })
+      );
+    }
+
+    const diagTabsHost = modal.querySelector('#cs-diag-tabs-host') as HTMLElement | null;
+    if (diagTabsHost) {
+      uiControllers.push(
+        cs.ui.renderPillTabs(diagTabsHost, {
+          variant: 'segmented',
+          size: 'sm',
+          activeId: activeDiagMode,
+          items: [
+            { id: 'api', label: 'REST API (8080)' },
+            { id: 'ssh', label: 'Remote SSH Exec' },
+          ],
+          onChange: (id: string) => {
+            const nextMode = id === 'ssh' ? 'ssh' : 'api';
+            if (activeDiagMode !== nextMode) {
+              activeDiagMode = nextMode;
+              render();
+            }
+          },
+        })
+      );
+    }
+
+    const apiHintHost = modal.querySelector('#cs-doctor-api-hint-host') as HTMLElement | null;
+    if (apiHintHost) {
+      uiControllers.push(
+        cs.ui.renderCallout(apiHintHost, {
+          variant: 'info',
+          html: 'Нажмите <strong>«Проверить API»</strong> для прямого запроса к рантайму Traefik (эндпоинты <code>/api/version</code>, <code>/api/overview</code>, <code>/api/rawdata</code>).',
+        })
+      );
+    }
+
+    const apiDetailsHost = modal.querySelector('#cs-api-details-host') as HTMLElement | null;
+    if (apiDetailsHost && apiStatus.checked && apiStatus.reachable) {
+      const mountDetail = (label: string, value: string | number) => {
+        const slot = document.createElement('div');
+        apiDetailsHost.appendChild(slot);
+        uiControllers.push(cs.ui.renderStatCard(slot, { label, value, tone: 'info', dense: true }));
+      };
+      mountDetail('Версия Traefik', apiStatus.version || 'Unknown');
+      mountDetail('Активных Routers (HTTP)', apiStatus.overview?.httpRoutersTotal ?? 'н/д');
+      mountDetail('Активных Services (HTTP)', apiStatus.overview?.httpServicesTotal ?? 'н/д');
+      mountDetail('Активных Middlewares (HTTP)', apiStatus.overview?.httpMiddlewaresTotal ?? 'н/д');
+    }
+
+    const apiOkHost = modal.querySelector('#cs-doctor-api-ok-host') as HTMLElement | null;
+    if (apiOkHost) {
+      uiControllers.push(
+        cs.ui.renderCallout(apiOkHost, {
+          variant: 'success',
+          message: 'Все конфигурации в памяти Traefik работают штатно (статус enabled, 0 ошибок компиляции).',
+        })
+      );
+    }
+
+    const apiErrHost = modal.querySelector('#cs-doctor-api-err-host') as HTMLElement | null;
+    if (apiErrHost) {
+      uiControllers.push(
+        cs.ui.renderCallout(apiErrHost, {
+          variant: 'error',
+          title: `Traefik API недоступен по адресу: ${apiStatus.url}`,
+          html: `<div>${escapeHtml(apiStatus.error || 'Connection failed')}</div><div class="mt-1 text-[11px] opacity-80">Убедитесь, что Traefik запущен и в его конфигурации разрешен REST API: <code>api: { insecure: true, dashboard: true }</code> (порт 8080 по умолчанию).</div>`,
+        })
+      );
+    }
+
+    const sshHintHost = modal.querySelector('#cs-doctor-ssh-hint-host') as HTMLElement | null;
+    if (sshHintHost) {
+      uiControllers.push(
+        cs.ui.renderCallout(sshHintHost, {
+          variant: 'info',
+          html: 'Удаленная проверка конфигурации и здоровья контейнера Traefik через эндпоинт ядра <code>POST /api/ssh/exec</code>. Выполняет <code>traefik healthcheck</code> или <code>traefik version</code> на удаленном сервере.',
+        })
+      );
+    }
+
+    const sshOkHost = modal.querySelector('#cs-doctor-ssh-ok-host') as HTMLElement | null;
+    if (sshOkHost) {
+      uiControllers.push(
+        cs.ui.renderCallout(sshOkHost, {
+          variant: 'success',
+          html: `Команда выполнена на узле <strong>${escapeHtml(remoteSshStatus.hostId || '')}</strong> (Код: ${remoteSshStatus.exitCode}, Время: ${remoteSshStatus.durationMs}ms)`,
+        })
+      );
+    }
+
+    const sshLogHost = modal.querySelector('#cs-doctor-ssh-log-host') as HTMLElement | null;
+    if (sshLogHost) {
+      uiControllers.push(
+        cs.ui.renderCodeBlock(sshLogHost, {
+          code: remoteSshStatus.stdout || remoteSshStatus.stderr || 'No output',
+          language: 'bash',
+          copyable: true,
+          wrap: true,
+          maxHeight: '200px',
+        })
+      );
+    }
+
+    const sshErrHost = modal.querySelector('#cs-doctor-ssh-err-host') as HTMLElement | null;
+    if (sshErrHost) {
+      uiControllers.push(
+        cs.ui.renderCallout(sshErrHost, {
+          variant: 'warning',
+          title: 'Ошибка выполнения удаленной проверки SSH',
+          message: remoteSshStatus.error || 'Не удалось выполнить удаленную команду',
+        })
+      );
+    }
 
     const issuesHost = modal.querySelector('#cs-doctor-issues-table-host') as HTMLElement | null;
     if (issuesHost && issues.length > 0) {
@@ -419,100 +433,147 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
 
     const close = () => modalCtrl.close();
 
-    modalCtrl.footerEl.querySelector('#cs-doctor-footer-close-btn')?.addEventListener('click', close);
+    uiControllers.push(
+      cs.ui.renderButton(modalCtrl.footerEl.querySelector('#cs-doctor-matrix-host') as HTMLElement, {
+        label: 'Матрица правил',
+        variant: 'secondary',
+        size: 'sm',
+        onClick: () => {
+          close();
+          if (onOpenMatrix) onOpenMatrix();
+        },
+      }),
+      cs.ui.renderButton(modalCtrl.footerEl.querySelector('#cs-doctor-dashboard-host') as HTMLElement, {
+        label: 'Открыть Dashboard',
+        variant: 'secondary',
+        size: 'sm',
+        onClick: () => {
+          const url = (apiUrlCtrl?.getValue?.().trim() || report.apiStatus.url || defaultApiUrl).replace(/\/+$/, '');
+          window.open(`${url}/dashboard/`, '_blank');
+        },
+      }),
+      cs.ui.renderButton(modalCtrl.footerEl.querySelector('#cs-doctor-close-host') as HTMLElement, {
+        label: 'Закрыть',
+        variant: 'primary',
+        size: 'sm',
+        onClick: close,
+      }),
+      cs.ui.renderButton(modalCtrl.headerActionsEl.querySelector('#cs-doctor-rescan-host') as HTMLElement, {
+        label: '↻ Пересканировать',
+        title: 'Обновить аудит',
+        variant: 'secondary',
+        size: 'xs',
+        onClick: async () => {
+          await indexer.scanWorkspace();
+          report = runLocalAudit(indexer.getIndex());
+          render();
+        },
+      })
+    );
 
-    // Diagnostic Mode Tabs (API vs Remote SSH Exec)
-    modal.querySelector('#cs-diag-tab-api')?.addEventListener('click', () => {
-      if (activeDiagMode !== 'api') {
-        activeDiagMode = 'api';
-        render();
-      }
-    });
+    const apiUrlHost = modal.querySelector('#cs-doctor-api-url-host') as HTMLElement | null;
+    const apiUrlCtrl = apiUrlHost
+      ? cs.ui.renderInput(apiUrlHost, {
+          value: report.apiStatus.url || defaultApiUrl,
+          placeholder: 'http://localhost:8080',
+        })
+      : null;
+    if (apiUrlCtrl) uiControllers.push(apiUrlCtrl);
 
-    modal.querySelector('#cs-diag-tab-ssh')?.addEventListener('click', () => {
-      if (activeDiagMode !== 'ssh') {
-        activeDiagMode = 'ssh';
-        render();
-      }
-    });
+    const testApiHost = modal.querySelector('#cs-doctor-test-api-host') as HTMLElement | null;
+    if (testApiHost) {
+      uiControllers.push(
+        cs.ui.renderButton(testApiHost, {
+          label: isCheckingApi ? 'Проверка...' : 'Проверить API',
+          variant: 'primary',
+          size: 'sm',
+          loading: isCheckingApi,
+          disabled: isCheckingApi,
+          onClick: async () => {
+            const url = apiUrlCtrl?.getValue?.().trim() || 'http://localhost:8080';
+            localStorage.setItem('cs_traefik_api_url', url);
 
-    // Run SSH Exec button
-    modal.querySelector('#cs-doctor-run-ssh-btn')?.addEventListener('click', async () => {
-      const hostInput = modal.querySelector('#cs-doctor-ssh-host') as HTMLInputElement;
-      const cmdInput = modal.querySelector('#cs-doctor-ssh-cmd') as HTMLInputElement;
-      const hostId = hostInput?.value.trim() || 'localhost';
-      const cmd = cmdInput?.value.trim() || 'docker exec traefik traefik healthcheck';
+            isCheckingApi = true;
+            render();
 
-      localStorage.setItem('cs_traefik_ssh_host', hostId);
-      localStorage.setItem('cs_traefik_ssh_cmd', cmd);
+            try {
+              const nextApiStatus = await queryTraefikApi(url, indexer.getIndex());
+              report.apiStatus = nextApiStatus;
+            } catch (err: any) {
+              report.apiStatus = {
+                checked: true,
+                reachable: false,
+                url,
+                runtimeErrors: [],
+                unloadedConfigs: [],
+                error: err?.message || String(err),
+              };
+            } finally {
+              isCheckingApi = false;
+              render();
+            }
+          },
+        })
+      );
+    }
 
-      isExecutingSsh = true;
-      render();
+    const sshHostMount = modal.querySelector('#cs-doctor-ssh-host-host') as HTMLElement | null;
+    const sshHostCtrl = sshHostMount
+      ? cs.ui.renderInput(sshHostMount, {
+          value: remoteSshStatus.hostId || 'localhost',
+          placeholder: 'Host ID / localhost',
+        })
+      : null;
+    if (sshHostCtrl) uiControllers.push(sshHostCtrl);
 
-      try {
-        const res = await executeRemoteDoctorSsh(hostId, cmd);
-        remoteSshStatus = res;
-      } catch (err: any) {
-        remoteSshStatus = {
-          checked: true,
-          available: false,
-          hostId,
-          command: cmd,
-          error: err?.message || String(err),
-        };
-      } finally {
-        isExecutingSsh = false;
-        render();
-      }
-    });
+    const sshCmdMount = modal.querySelector('#cs-doctor-ssh-cmd-host') as HTMLElement | null;
+    const sshCmdCtrl = sshCmdMount
+      ? cs.ui.renderInput(sshCmdMount, {
+          value: remoteSshStatus.command || 'docker exec traefik traefik healthcheck',
+          placeholder: 'docker exec traefik traefik healthcheck',
+          className: 'font-mono',
+        })
+      : null;
+    if (sshCmdCtrl) uiControllers.push(sshCmdCtrl);
 
-    // Rescan button
-    modalCtrl.headerActionsEl.querySelector('#cs-doctor-rescan-btn')?.addEventListener('click', async () => {
-      await indexer.scanWorkspace();
-      report = runLocalAudit(indexer.getIndex());
-      render();
-    });
+    const runSshHost = modal.querySelector('#cs-doctor-run-ssh-host') as HTMLElement | null;
+    if (runSshHost) {
+      uiControllers.push(
+        cs.ui.renderButton(runSshHost, {
+          label: isExecutingSsh ? 'Выполнение...' : 'Запустить SSH Exec',
+          variant: 'primary',
+          size: 'sm',
+          loading: isExecutingSsh,
+          disabled: isExecutingSsh,
+          onClick: async () => {
+            const hostId = sshHostCtrl?.getValue?.().trim() || 'localhost';
+            const cmd = sshCmdCtrl?.getValue?.().trim() || 'docker exec traefik traefik healthcheck';
 
-    // Test API button
-    modal.querySelector('#cs-doctor-test-api-btn')?.addEventListener('click', async () => {
-      const input = modal.querySelector('#cs-doctor-api-url') as HTMLInputElement;
-      const url = input?.value.trim() || 'http://localhost:8080';
-      localStorage.setItem('cs_traefik_api_url', url);
+            localStorage.setItem('cs_traefik_ssh_host', hostId);
+            localStorage.setItem('cs_traefik_ssh_cmd', cmd);
 
-      isCheckingApi = true;
-      render();
+            isExecutingSsh = true;
+            render();
 
-      try {
-        const apiStatus = await queryTraefikApi(url, indexer.getIndex());
-        report.apiStatus = apiStatus;
-      } catch (err: any) {
-        report.apiStatus = {
-          checked: true,
-          reachable: false,
-          url,
-          runtimeErrors: [],
-          unloadedConfigs: [],
-          error: err?.message || String(err),
-        };
-      } finally {
-        isCheckingApi = false;
-        render();
-      }
-    });
-
-    // Matrix button
-    modalCtrl.footerEl.querySelector('#cs-doctor-matrix-btn')?.addEventListener('click', () => {
-      close();
-      if (onOpenMatrix) onOpenMatrix();
-    });
-
-    // Open Dashboard button
-    modalCtrl.footerEl.querySelector('#cs-doctor-dashboard-btn')?.addEventListener('click', () => {
-      const input = modal.querySelector('#cs-doctor-api-url') as HTMLInputElement;
-      const url = (input?.value.trim() || defaultApiUrl).replace(/\/+$/, '');
-      const dashboardUrl = `${url}/dashboard/`;
-      window.open(dashboardUrl, '_blank');
-    });
+            try {
+              const res = await executeRemoteDoctorSsh(hostId, cmd);
+              remoteSshStatus = res;
+            } catch (err: any) {
+              remoteSshStatus = {
+                checked: true,
+                available: false,
+                hostId,
+                command: cmd,
+                error: err?.message || String(err),
+              };
+            } finally {
+              isExecutingSsh = false;
+              render();
+            }
+          },
+        })
+      );
+    }
   }
 
   render();

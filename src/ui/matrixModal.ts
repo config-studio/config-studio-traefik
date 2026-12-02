@@ -8,8 +8,18 @@ export function openMatrixModal(
 ) {
   const cs = (window as any).ConfigStudio;
   let isAlive = true;
+  let currentFilter = 'all';
+  let currentSearch = '';
   let tableCtrl: any = null;
   let issuesListCtrl: any = null;
+  let loadingCtrl: any = null;
+  const uiControllers: Array<{ destroy?: () => void }> = [];
+
+  const cleanupControllers = () => {
+    loadingCtrl?.destroy?.();
+    loadingCtrl = null;
+    while (uiControllers.length > 0) uiControllers.pop()?.destroy?.();
+  };
 
   const modalCtrl = cs.ui.renderModal({
     id: 'cs-traefik-matrix-overlay',
@@ -21,6 +31,7 @@ export function openMatrixModal(
     scrollable: false,
     onClose: () => {
       isAlive = false;
+      cleanupControllers();
       tableCtrl?.destroy?.();
       tableCtrl = null;
       issuesListCtrl?.destroy?.();
@@ -38,14 +49,14 @@ export function openMatrixModal(
   });
 
   function renderContent() {
+    cleanupControllers();
     const index = indexer.getIndex();
     if (!index) {
-      modal.innerHTML = `
-        <div class="cs-traefik-loading">
-          <div class="cs-traefik-spinner"></div>
-          <div>Сканирование Traefik конфигураций...</div>
-        </div>
-      `;
+      modal.innerHTML = '';
+      loadingCtrl = cs.ui.renderEmptyState(modal, {
+        loading: true,
+        loadingText: 'Сканирование Traefik конфигураций...',
+      });
       return;
     }
 
@@ -58,62 +69,15 @@ export function openMatrixModal(
 
     modalCtrl.setSubtitle(`Multi-File Directory Provider • ${index.files.length} файлов конфигурации`);
     modalCtrl.headerActionsEl.innerHTML = `
-      <button id="cs-traefik-btn-doctor" class="cs-traefik-btn cs-traefik-btn-secondary" title="Запустить диагностику Traefik Doctor">
-        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
-        </svg>
-        Traefik Doctor
-      </button>
-      <button id="cs-traefik-btn-new-service" class="cs-traefik-btn cs-traefik-btn-primary">
-        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-        </svg>
-        Новый сервис
-      </button>
-      <button id="cs-traefik-btn-rescan" class="cs-traefik-btn cs-traefik-btn-secondary" title="Обновить граф правил">
-        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-        </svg>
-      </button>
+      <div id="cs-traefik-btn-doctor-host"></div>
+      <div id="cs-traefik-btn-new-service-host"></div>
+      <div id="cs-traefik-btn-rescan-host"></div>
     `;
 
     modal.innerHTML = `
-      <!-- Stats Metrics Bar -->
-      <div class="cs-traefik-stats">
-        <div class="cs-traefik-stat-card">
-          <div class="cs-traefik-stat-val">${routers.length}</div>
-          <div class="cs-traefik-stat-label">Маршрутизаторов</div>
-        </div>
-        <div class="cs-traefik-stat-card">
-          <div class="cs-traefik-stat-val">${services.length}</div>
-          <div class="cs-traefik-stat-label">Сервисов бэкенда</div>
-        </div>
-        <div class="cs-traefik-stat-card">
-          <div class="cs-traefik-stat-val">${middlewares.length}</div>
-          <div class="cs-traefik-stat-label">Middlewares</div>
-        </div>
-        <div class="cs-traefik-stat-card ${errorCount > 0 ? 'cs-stat-error' : warnCount > 0 ? 'cs-stat-warn' : 'cs-stat-ok'}">
-          <div class="cs-traefik-stat-val">${errorCount + warnCount}</div>
-          <div class="cs-traefik-stat-label">${errorCount > 0 ? 'Ошибок ссылок' : warnCount > 0 ? 'Предупреждений' : 'Все ссылки валидны'}</div>
-        </div>
-      </div>
+      <div id="cs-traefik-stats-host" class="grid grid-cols-2 md:grid-cols-4 gap-3 px-4 pt-3 shrink-0"></div>
+      <div id="cs-traefik-filter-host" class="px-4 py-3 shrink-0"></div>
 
-      <!-- Filter Bar -->
-      <div class="cs-traefik-filter-bar">
-        <div class="cs-traefik-search-box">
-          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-          </svg>
-          <input type="text" id="cs-traefik-search-input" placeholder="Поиск по имени, хосту, бэкенду или middleware..." />
-        </div>
-        <div class="cs-traefik-filter-tabs">
-          <button class="cs-traefik-filter-tab active" data-filter="all">Все (${routers.length})</button>
-          <button class="cs-traefik-filter-tab" data-filter="tls">TLS (${routers.filter((r) => r.tls).length})</button>
-          <button class="cs-traefik-filter-tab" data-filter="issues">Проблемы (${issues.length})</button>
-        </div>
-      </div>
-
-      <!-- Issues Alert Banner (if any) -->
       ${
         issues.length > 0
           ? `
@@ -130,9 +94,26 @@ export function openMatrixModal(
           : ''
       }
 
-      <!-- Routers & Services Table -->
       <div id="cs-traefik-table-host" class="flex-1 min-h-0 px-4 pb-4"></div>
     `;
+
+    const statsHost = modal.querySelector('#cs-traefik-stats-host') as HTMLElement | null;
+    if (statsHost) {
+      const mountStat = (cfg: any) => {
+        const slot = document.createElement('div');
+        statsHost.appendChild(slot);
+        uiControllers.push(cs.ui.renderStatCard(slot, cfg));
+      };
+      mountStat({ label: 'Маршрутизаторов', value: routers.length, tone: 'neutral', dense: true });
+      mountStat({ label: 'Сервисов бэкенда', value: services.length, tone: 'neutral', dense: true });
+      mountStat({ label: 'Middlewares', value: middlewares.length, tone: 'neutral', dense: true });
+      mountStat({
+        label: errorCount > 0 ? 'Ошибок ссылок' : warnCount > 0 ? 'Предупреждений' : 'Все ссылки валидны',
+        value: errorCount + warnCount,
+        tone: errorCount > 0 ? 'error' : warnCount > 0 ? 'warning' : 'success',
+        dense: true,
+      });
+    }
 
     const issuesHost = modal.querySelector('#cs-traefik-issues-host') as HTMLElement | null;
     issuesListCtrl?.destroy?.();
@@ -333,50 +314,70 @@ export function openMatrixModal(
           }),
         },
       ],
-      data: filterRouters(),
+      data: filterRouters(currentSearch, currentFilter),
     });
 
-    bindEvents(filterRouters);
-  }
-
-  function bindEvents(filterRouters: (q?: string, mode?: string) => TraefikRouter[]) {
-    const doctorBtn = modalCtrl.headerActionsEl.querySelector('#cs-traefik-btn-doctor');
-    doctorBtn?.addEventListener('click', () => {
-      closeModal();
-      if (onOpenDoctor) onOpenDoctor();
-    });
-
-    const newBtn = modalCtrl.headerActionsEl.querySelector('#cs-traefik-btn-new-service');
-    newBtn?.addEventListener('click', () => {
-      closeModal();
-      onOpenWizard();
-    });
-
-    const rescanBtn = modalCtrl.headerActionsEl.querySelector('#cs-traefik-btn-rescan');
-    rescanBtn?.addEventListener('click', async () => {
-      rescanBtn.classList.add('cs-spin');
-      await indexer.scanWorkspace();
-      renderContent();
-    });
-
-    const searchInput = modal.querySelector('#cs-traefik-search-input') as HTMLInputElement;
-    const filterTabs = modal.querySelectorAll('.cs-traefik-filter-tab');
-    let currentFilter = 'all';
-
-    function updateTable() {
-      tableCtrl?.setRows?.(filterRouters(searchInput?.value || '', currentFilter));
+    const filterHost = modal.querySelector('#cs-traefik-filter-host') as HTMLElement | null;
+    if (filterHost) {
+      const filterCtrl = cs.ui.renderFilterBar(filterHost, {
+        searchValue: currentSearch,
+        searchPlaceholder: 'Поиск по имени, хосту, бэкенду или middleware...',
+        onSearchChange: (val: string) => {
+          currentSearch = val;
+          tableCtrl?.setRows?.(filterRouters(currentSearch, currentFilter));
+        },
+        tabs: [
+          { id: 'all', label: 'Все', badge: routers.length },
+          { id: 'tls', label: 'TLS', badge: routers.filter((r) => r.tls).length },
+          { id: 'issues', label: 'Проблемы', badge: issues.length, badgeColor: issues.length > 0 ? 'red' : 'gray' },
+        ],
+        activeTabId: currentFilter,
+        onTabChange: (id: string) => {
+          currentFilter = id || 'all';
+          filterCtrl.setActiveTabId(currentFilter);
+          tableCtrl?.setRows?.(filterRouters(currentSearch, currentFilter));
+        },
+      });
+      uiControllers.push(filterCtrl);
     }
 
-    searchInput?.addEventListener('input', updateTable);
+    uiControllers.push(
+      cs.ui.renderButton(modalCtrl.headerActionsEl.querySelector('#cs-traefik-btn-doctor-host') as HTMLElement, {
+        label: 'Traefik Doctor',
+        title: 'Запустить диагностику Traefik Doctor',
+        variant: 'secondary',
+        size: 'xs',
+        onClick: () => {
+          closeModal();
+          if (onOpenDoctor) onOpenDoctor();
+        },
+      }),
+      cs.ui.renderButton(modalCtrl.headerActionsEl.querySelector('#cs-traefik-btn-new-service-host') as HTMLElement, {
+        label: '+ Новый сервис',
+        variant: 'primary',
+        size: 'xs',
+        onClick: () => {
+          closeModal();
+          onOpenWizard();
+        },
+      })
+    );
 
-    filterTabs.forEach((tab: Element) => {
-      tab.addEventListener('click', () => {
-        filterTabs.forEach((t: Element) => t.classList.remove('active'));
-        tab.classList.add('active');
-        currentFilter = tab.getAttribute('data-filter') || 'all';
-        updateTable();
+    const rescanBtnHost = modalCtrl.headerActionsEl.querySelector('#cs-traefik-btn-rescan-host') as HTMLElement | null;
+    if (rescanBtnHost) {
+      const rescanCtrl = cs.ui.renderButton(rescanBtnHost, {
+        label: '↻',
+        title: 'Обновить граф правил',
+        variant: 'secondary',
+        size: 'xs',
+        onClick: async () => {
+          rescanCtrl.setLoading?.(true);
+          await indexer.scanWorkspace();
+          renderContent();
+        },
       });
-    });
+      uiControllers.push(rescanCtrl);
+    }
   }
 
   function attachJumpHandlers() {

@@ -34,6 +34,13 @@ export function openWizardModal(
   const rulesDir = index?.rulesDir || 'rules';
 
   let currentMode: 'service' | 'blueprint' = initialMode;
+  let previewCodeCtrl: any = null;
+  let submitCtrl: any = null;
+
+  const notifyError = (msg: string) => {
+    if (typeof cs?.ui?.toast === 'function') cs.ui.toast(msg, 'error');
+    else cs?.showNotification?.(msg, 'error');
+  };
 
   // Service form state
   const serviceState: NewServiceConfig = {
@@ -58,23 +65,11 @@ export function openWizardModal(
 
   function renderModal() {
     cleanupControllers();
+    previewCodeCtrl = null;
+    submitCtrl = null;
 
     modal.innerHTML = `
-      <!-- Mode Switcher Tabs -->
-      <div class="cs-wizard-tabs-bar shrink-0">
-        <button id="cs-mode-btn-service" class="cs-wizard-tab-btn ${currentMode === 'service' ? 'active' : ''}">
-          <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/>
-          </svg>
-          Сервис (ser-*.yml)
-        </button>
-        <button id="cs-mode-btn-blueprint" class="cs-wizard-tab-btn ${currentMode === 'blueprint' ? 'active' : ''}">
-          <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
-          </svg>
-          Рецепты Middleware (mw-*.yml)
-        </button>
-      </div>
+      <div id="cs-wizard-mode-tabs-host" class="px-5 py-2.5 border-b border-base-border bg-base shrink-0"></div>
 
       <div class="cs-wizard-body flex-1 min-h-0">
         <!-- Left Column: Form -->
@@ -83,29 +78,16 @@ export function openWizardModal(
         </div>
 
         <!-- Right Column: Live YAML Preview -->
-        <div class="cs-wizard-preview">
-          <div class="cs-preview-header">
-            <span class="cs-preview-title">Предпросмотр YAML</span>
-            <span class="cs-preview-badge" id="cs-preview-badge-type">${
-              currentMode === 'service' ? 'Traefik Service' : 'Traefik Middleware'
-            }</span>
-          </div>
-          <pre class="cs-preview-code"><code id="cs-wizard-preview-code"></code></pre>
+        <div class="cs-wizard-preview flex flex-col min-h-0 p-4">
+          <div id="cs-wizard-preview-host" class="flex-1 min-h-0 flex flex-col"></div>
         </div>
       </div>
     `;
 
     modalCtrl.footerEl.innerHTML = `
       <div class="flex justify-end gap-2 w-full">
-        <button id="cs-wizard-cancel-btn" class="cs-traefik-btn cs-traefik-btn-secondary">Отмена</button>
-        <button id="cs-wizard-submit-btn" class="cs-traefik-btn cs-traefik-btn-primary">
-          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-          </svg>
-          <span id="cs-wizard-submit-label">${
-            currentMode === 'service' ? 'Создать ser-файл и открыть' : 'Создать mw-файл и открыть'
-          }</span>
-        </button>
+        <div id="cs-wizard-cancel-host"></div>
+        <div id="cs-wizard-submit-host"></div>
       </div>
     `;
 
@@ -116,10 +98,7 @@ export function openWizardModal(
   function renderServiceForm(): string {
     return `
       <div class="cs-form-group">
-        <label class="cs-form-label">Имя сервиса (slug)</label>
-        <input type="text" id="cs-wizard-name" class="cs-form-input" value="${escapeHtml(
-          serviceState.name
-        )}" placeholder="jellyfin, vaultwarden, api..." />
+        <div id="cs-wizard-name-host"></div>
         <div class="cs-form-hint">Будет создан файл: <code id="cs-wizard-target-filename">${getTargetServiceFilename(
           serviceState.rulesSubdir,
           serviceState.name
@@ -127,17 +106,11 @@ export function openWizardModal(
       </div>
 
       <div class="cs-form-group">
-        <label class="cs-form-label">Домен / Host</label>
-        <input type="text" id="cs-wizard-host" class="cs-form-input" value="${escapeHtml(
-          serviceState.host
-        )}" placeholder="subdomain.domain.tld" />
+        <div id="cs-wizard-host-host"></div>
       </div>
 
       <div class="cs-form-group">
-        <label class="cs-form-label">Бэкенд URL (loadBalancer)</label>
-        <input type="text" id="cs-wizard-url" class="cs-form-input" value="${escapeHtml(
-          serviceState.targetUrl
-        )}" placeholder="http://192.168.1.50:8080" />
+        <div id="cs-wizard-url-host"></div>
       </div>
 
       <div class="cs-form-row">
@@ -146,20 +119,14 @@ export function openWizardModal(
           <div id="cs-wizard-entrypoint-host"></div>
         </div>
         <div class="cs-form-group cs-col-6">
-          <label class="cs-form-label">Каталог правил</label>
-          <input type="text" id="cs-wizard-rules-dir" class="cs-form-input" value="${escapeHtml(
-            serviceState.rulesSubdir || 'rules'
-          )}" />
+          <div id="cs-wizard-rules-dir-host"></div>
         </div>
       </div>
 
       <div class="cs-form-group cs-tls-box">
         <div id="cs-wizard-tls-host"></div>
         <div id="cs-wizard-tls-fields" style="${serviceState.enableTls ? '' : 'display:none;'}margin-top:8px;">
-          <label class="cs-form-label-sub">CertResolver</label>
-          <input type="text" id="cs-wizard-cert-resolver" class="cs-form-input" value="${escapeHtml(
-            serviceState.certResolver
-          )}" placeholder="letsencrypt" />
+          <div id="cs-wizard-cert-resolver-host"></div>
         </div>
       </div>
 
@@ -211,8 +178,7 @@ export function openWizardModal(
       </div>
 
       <div class="cs-form-group" style="margin-top: 6px;">
-        <label class="cs-form-label">Имя Middleware</label>
-        <input type="text" id="cs-bp-name-input" class="cs-form-input" value="${escapeHtml(blueprintName)}" />
+        <div id="cs-bp-name-host"></div>
         <div class="cs-form-hint">Будет создан файл: <code id="cs-wizard-target-filename">${getTargetMiddlewareFilename(
           serviceState.rulesSubdir,
           blueprintName
@@ -223,7 +189,6 @@ export function openWizardModal(
       <div class="cs-bp-fields-box">
         ${currentBp.fields
           .map((f) => {
-            const val = blueprintParams[f.key] !== undefined ? blueprintParams[f.key] : f.defaultValue;
             if (f.type === 'boolean') {
               return `
                 <div class="cs-form-group">
@@ -231,27 +196,13 @@ export function openWizardModal(
                   ${f.hint ? `<div class="cs-form-hint">${escapeHtml(f.hint)}</div>` : ''}
                 </div>
               `;
-            } else if (f.type === 'textarea') {
-              return `
-                <div class="cs-form-group">
-                  <label class="cs-form-label">${escapeHtml(f.label)}</label>
-                  <textarea class="cs-form-input cs-form-textarea cs-bp-field" data-field-key="${f.key}" rows="3" placeholder="${escapeHtml(
-                f.placeholder || ''
-              )}">${escapeHtml(String(val))}</textarea>
-                  ${f.hint ? `<div class="cs-form-hint">${escapeHtml(f.hint)}</div>` : ''}
-                </div>
-              `;
-            } else {
-              return `
-                <div class="cs-form-group">
-                  <label class="cs-form-label">${escapeHtml(f.label)}</label>
-                  <input type="${f.type === 'number' ? 'number' : 'text'}" class="cs-form-input cs-bp-field" data-field-key="${
-                f.key
-              }" value="${escapeHtml(String(val))}" placeholder="${escapeHtml(f.placeholder || '')}" />
-                  ${f.hint ? `<div class="cs-form-hint">${escapeHtml(f.hint)}</div>` : ''}
-                </div>
-              `;
             }
+            return `
+              <div class="cs-form-group">
+                <div class="cs-bp-field-host" data-field-key="${f.key}"></div>
+                ${f.hint ? `<div class="cs-form-hint">${escapeHtml(f.hint)}</div>` : ''}
+              </div>
+            `;
           })
           .join('')}
       </div>
@@ -259,19 +210,14 @@ export function openWizardModal(
   }
 
   function updatePreview() {
-    const codeEl = modal.querySelector('#cs-wizard-preview-code');
-    const badgeEl = modal.querySelector('#cs-preview-badge-type');
     const targetEl = modal.querySelector('#cs-wizard-target-filename');
-
     if (currentMode === 'service') {
       const yaml = generateServiceYaml(serviceState);
-      if (codeEl) codeEl.textContent = yaml;
-      if (badgeEl) badgeEl.textContent = 'Traefik Service';
+      previewCodeCtrl?.setCode?.(yaml);
       if (targetEl) targetEl.textContent = getTargetServiceFilename(serviceState.rulesSubdir, serviceState.name);
     } else {
       const yaml = generateMiddlewareYaml(selectedBlueprintType, blueprintName, blueprintParams);
-      if (codeEl) codeEl.textContent = yaml;
-      if (badgeEl) badgeEl.textContent = 'Traefik Middleware';
+      previewCodeCtrl?.setCode?.(yaml);
       if (targetEl) targetEl.textContent = getTargetMiddlewareFilename(serviceState.rulesSubdir, blueprintName);
     }
   }
@@ -279,41 +225,97 @@ export function openWizardModal(
   function bindEvents() {
     const close = () => modalCtrl.close();
 
-    modalCtrl.footerEl.querySelector('#cs-wizard-cancel-btn')?.addEventListener('click', close);
+    const modeTabsHost = modal.querySelector('#cs-wizard-mode-tabs-host') as HTMLElement | null;
+    if (modeTabsHost) {
+      uiControllers.push(
+        cs.ui.renderPillTabs(modeTabsHost, {
+          variant: 'filters',
+          size: 'sm',
+          activeId: currentMode,
+          items: [
+            { id: 'service', label: 'Сервис (ser-*.yml)' },
+            { id: 'blueprint', label: 'Рецепты Middleware (mw-*.yml)' },
+          ],
+          onChange: (id: string) => {
+            const nextMode = id === 'blueprint' ? 'blueprint' : 'service';
+            if (currentMode !== nextMode) {
+              currentMode = nextMode;
+              renderModal();
+            }
+          },
+        })
+      );
+    }
 
-    // Tab buttons
-    modal.querySelector('#cs-mode-btn-service')?.addEventListener('click', () => {
-      if (currentMode !== 'service') {
-        currentMode = 'service';
-        renderModal();
-      }
-    });
+    const previewHost = modal.querySelector('#cs-wizard-preview-host') as HTMLElement | null;
+    if (previewHost) {
+      previewCodeCtrl = cs.ui.renderCodeBlock(previewHost, {
+        code: '',
+        title: currentMode === 'service' ? 'Предпросмотр YAML (Traefik Service)' : 'Предпросмотр YAML (Traefik Middleware)',
+        language: 'yaml',
+        copyable: true,
+        maxHeight: '100%',
+        className: 'flex-1 min-h-0',
+      });
+      uiControllers.push(previewCodeCtrl);
+    }
 
-    modal.querySelector('#cs-mode-btn-blueprint')?.addEventListener('click', () => {
-      if (currentMode !== 'blueprint') {
-        currentMode = 'blueprint';
-        renderModal();
-      }
-    });
+    uiControllers.push(
+      cs.ui.renderButton(modalCtrl.footerEl.querySelector('#cs-wizard-cancel-host') as HTMLElement, {
+        label: 'Отмена',
+        variant: 'secondary',
+        size: 'sm',
+        onClick: close,
+      })
+    );
 
     if (currentMode === 'service') {
-      const nameInput = modal.querySelector('#cs-wizard-name') as HTMLInputElement;
-      nameInput?.addEventListener('input', () => {
-        serviceState.name = nameInput.value.trim().toLowerCase().replace(/[^a-z0-9\-]/g, '-');
-        updatePreview();
-      });
-
-      const hostInput = modal.querySelector('#cs-wizard-host') as HTMLInputElement;
-      hostInput?.addEventListener('input', () => {
-        serviceState.host = hostInput.value.trim();
-        updatePreview();
-      });
-
-      const urlInput = modal.querySelector('#cs-wizard-url') as HTMLInputElement;
-      urlInput?.addEventListener('input', () => {
-        serviceState.targetUrl = urlInput.value.trim();
-        updatePreview();
-      });
+      uiControllers.push(
+        cs.ui.renderInput(modal.querySelector('#cs-wizard-name-host') as HTMLElement, {
+          label: 'Имя сервиса (slug)',
+          value: serviceState.name,
+          placeholder: 'jellyfin, vaultwarden, api...',
+          onChange: (val: string) => {
+            serviceState.name = val.trim().toLowerCase().replace(/[^a-z0-9\-]/g, '-');
+            updatePreview();
+          },
+        }),
+        cs.ui.renderInput(modal.querySelector('#cs-wizard-host-host') as HTMLElement, {
+          label: 'Домен / Host',
+          value: serviceState.host,
+          placeholder: 'subdomain.domain.tld',
+          onChange: (val: string) => {
+            serviceState.host = val.trim();
+            updatePreview();
+          },
+        }),
+        cs.ui.renderInput(modal.querySelector('#cs-wizard-url-host') as HTMLElement, {
+          label: 'Бэкенд URL (loadBalancer)',
+          value: serviceState.targetUrl,
+          placeholder: 'http://192.168.1.50:8080',
+          onChange: (val: string) => {
+            serviceState.targetUrl = val.trim();
+            updatePreview();
+          },
+        }),
+        cs.ui.renderInput(modal.querySelector('#cs-wizard-rules-dir-host') as HTMLElement, {
+          label: 'Каталог правил',
+          value: serviceState.rulesSubdir || 'rules',
+          onChange: (val: string) => {
+            serviceState.rulesSubdir = val.trim();
+            updatePreview();
+          },
+        }),
+        cs.ui.renderInput(modal.querySelector('#cs-wizard-cert-resolver-host') as HTMLElement, {
+          label: 'CertResolver',
+          value: serviceState.certResolver,
+          placeholder: 'letsencrypt',
+          onChange: (val: string) => {
+            serviceState.certResolver = val.trim();
+            updatePreview();
+          },
+        })
+      );
 
       const epHost = modal.querySelector('#cs-wizard-entrypoint-host') as HTMLElement | null;
       if (epHost) {
@@ -334,12 +336,6 @@ export function openWizardModal(
         );
       }
 
-      const rulesDirInput = modal.querySelector('#cs-wizard-rules-dir') as HTMLInputElement;
-      rulesDirInput?.addEventListener('input', () => {
-        serviceState.rulesSubdir = rulesDirInput.value.trim();
-        updatePreview();
-      });
-
       const tlsFields = modal.querySelector('#cs-wizard-tls-fields') as HTMLElement;
       const tlsHost = modal.querySelector('#cs-wizard-tls-host') as HTMLElement | null;
       if (tlsHost) {
@@ -356,12 +352,6 @@ export function openWizardModal(
           })
         );
       }
-
-      const certInput = modal.querySelector('#cs-wizard-cert-resolver') as HTMLInputElement;
-      certInput?.addEventListener('input', () => {
-        serviceState.certResolver = certInput.value.trim();
-        updatePreview();
-      });
 
       modal.querySelectorAll('.cs-mw-check-host').forEach((host: Element) => {
         const mwId = host.getAttribute('data-mw-id') || '';
@@ -402,11 +392,19 @@ export function openWizardModal(
         });
       });
 
-      const bpNameInput = modal.querySelector('#cs-bp-name-input') as HTMLInputElement;
-      bpNameInput?.addEventListener('input', () => {
-        blueprintName = bpNameInput.value.trim().toLowerCase().replace(/[^a-z0-9\-]/g, '-');
-        updatePreview();
-      });
+      const bpNameHost = modal.querySelector('#cs-bp-name-host') as HTMLElement | null;
+      if (bpNameHost) {
+        uiControllers.push(
+          cs.ui.renderInput(bpNameHost, {
+            label: 'Имя Middleware',
+            value: blueprintName,
+            onChange: (val: string) => {
+              blueprintName = val.trim().toLowerCase().replace(/[^a-z0-9\-]/g, '-');
+              updatePreview();
+            },
+          })
+        );
+      }
 
       modal.querySelectorAll('.cs-bp-checkbox-host').forEach((host: Element) => {
         const key = host.getAttribute('data-field-key') || '';
@@ -425,98 +423,125 @@ export function openWizardModal(
         );
       });
 
-      const fieldInputs = modal.querySelectorAll('.cs-bp-field');
-      fieldInputs.forEach((el: Element) => {
-        const key = el.getAttribute('data-field-key');
-        if (!key) return;
-
-        const sync = () => {
-          blueprintParams[key] = (el as HTMLInputElement).value;
-          updatePreview();
-        };
-        el.addEventListener('input', sync);
-        el.addEventListener('change', sync);
+      const currentBp = MIDDLEWARE_BLUEPRINTS.find((b) => b.type === selectedBlueprintType) || MIDDLEWARE_BLUEPRINTS[0];
+      modal.querySelectorAll('.cs-bp-field-host').forEach((host: Element) => {
+        const key = host.getAttribute('data-field-key');
+        const field = currentBp.fields.find((f) => f.key === key);
+        if (!key || !field) return;
+        const val = blueprintParams[field.key] !== undefined ? String(blueprintParams[field.key]) : String(field.defaultValue);
+        if (field.type === 'textarea') {
+          uiControllers.push(
+            cs.ui.renderTextarea(host as HTMLElement, {
+              label: field.label,
+              value: val,
+              rows: 3,
+              placeholder: field.placeholder || '',
+              onChange: (v: string) => {
+                blueprintParams[key] = v;
+                updatePreview();
+              },
+            })
+          );
+        } else {
+          uiControllers.push(
+            cs.ui.renderInput(host as HTMLElement, {
+              label: field.label,
+              type: field.type === 'number' ? 'number' : 'text',
+              value: val,
+              placeholder: field.placeholder || '',
+              onChange: (v: string) => {
+                blueprintParams[key] = v;
+                updatePreview();
+              },
+            })
+          );
+        }
       });
     }
 
-    // Submit button
-    const submitBtn = modalCtrl.footerEl.querySelector('#cs-wizard-submit-btn') as HTMLButtonElement;
-    submitBtn?.addEventListener('click', async () => {
-      const cs = (window as any).ConfigStudio;
+    const submitLabel = currentMode === 'service' ? 'Создать ser-файл и открыть' : 'Создать mw-файл и открыть';
+    const submitHost = modalCtrl.footerEl.querySelector('#cs-wizard-submit-host') as HTMLElement | null;
+    if (submitHost) {
+      submitCtrl = cs.ui.renderButton(submitHost, {
+        label: submitLabel,
+        variant: 'primary',
+        size: 'sm',
+        onClick: async () => {
+          if (currentMode === 'service') {
+            if (!serviceState.name) {
+              notifyError('Пожалуйста, укажите имя сервиса');
+              return;
+            }
 
-      if (currentMode === 'service') {
-        if (!serviceState.name) {
-          alert('Пожалуйста, укажите имя сервиса');
-          return;
-        }
+            submitCtrl?.setLoading?.(true);
+            submitCtrl?.setLabel?.('Создание...');
 
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Создание...';
+            const targetPath = getTargetServiceFilename(serviceState.rulesSubdir, serviceState.name);
+            const yamlContent = generateServiceYaml(serviceState);
 
-        const targetPath = getTargetServiceFilename(serviceState.rulesSubdir, serviceState.name);
-        const yamlContent = generateServiceYaml(serviceState);
+            try {
+              if (cs?.createFile) {
+                await cs.createFile(targetPath, yamlContent);
+                await cs.refreshFiles?.();
+                await indexer.scanWorkspace();
+                cs.showNotification?.(`Сервис '${serviceState.name}' успешно создан в ${targetPath}`, 'success');
+              } else {
+                await fetch('/api/fs/file', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'X-ConfigStudio-Web': '1' },
+                  body: JSON.stringify({ path: targetPath, content: yamlContent }),
+                });
+                await indexer.scanWorkspace();
+                cs?.openFile?.(targetPath, { line: 1, highlight: true });
+              }
 
-        try {
-          if (cs?.createFile) {
-            await cs.createFile(targetPath, yamlContent);
-            await cs.refreshFiles?.();
-            await indexer.scanWorkspace();
-            cs.showNotification?.(`Сервис '${serviceState.name}' успешно создан в ${targetPath}`, 'success');
+              close();
+              if (onCreated) onCreated(targetPath);
+            } catch (err: any) {
+              notifyError(`Ошибка при создании сервиса: ${err.message}`);
+              submitCtrl?.setLoading?.(false);
+              submitCtrl?.setLabel?.(submitLabel);
+            }
           } else {
-            await fetch('/api/fs/file', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'X-ConfigStudio-Web': '1' },
-              body: JSON.stringify({ path: targetPath, content: yamlContent }),
-            });
-            await indexer.scanWorkspace();
-            cs?.openFile?.(targetPath, { line: 1, highlight: true });
+            if (!blueprintName) {
+              notifyError('Пожалуйста, укажите имя middleware');
+              return;
+            }
+
+            submitCtrl?.setLoading?.(true);
+            submitCtrl?.setLabel?.('Создание...');
+
+            const targetPath = getTargetMiddlewareFilename(serviceState.rulesSubdir, blueprintName);
+            const yamlContent = generateMiddlewareYaml(selectedBlueprintType, blueprintName, blueprintParams);
+
+            try {
+              if (cs?.createFile) {
+                await cs.createFile(targetPath, yamlContent);
+                await cs.refreshFiles?.();
+                await indexer.scanWorkspace();
+                cs.showNotification?.(`Middleware '${blueprintName}' успешно создан в ${targetPath}`, 'success');
+              } else {
+                await fetch('/api/fs/file', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'X-ConfigStudio-Web': '1' },
+                  body: JSON.stringify({ path: targetPath, content: yamlContent }),
+                });
+                await indexer.scanWorkspace();
+                cs?.openFile?.(targetPath, { line: 1, highlight: true });
+              }
+
+              close();
+              if (onCreated) onCreated(targetPath);
+            } catch (err: any) {
+              notifyError(`Ошибка при создании middleware: ${err.message}`);
+              submitCtrl?.setLoading?.(false);
+              submitCtrl?.setLabel?.(submitLabel);
+            }
           }
-
-          close();
-          if (onCreated) onCreated(targetPath);
-        } catch (err: any) {
-          alert(`Ошибка при создании сервиса: ${err.message}`);
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'Создать ser-файл и открыть';
-        }
-      } else {
-        // Blueprint creation
-        if (!blueprintName) {
-          alert('Пожалуйста, укажите имя middleware');
-          return;
-        }
-
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Создание...';
-
-        const targetPath = getTargetMiddlewareFilename(serviceState.rulesSubdir, blueprintName);
-        const yamlContent = generateMiddlewareYaml(selectedBlueprintType, blueprintName, blueprintParams);
-
-        try {
-          if (cs?.createFile) {
-            await cs.createFile(targetPath, yamlContent);
-            await cs.refreshFiles?.();
-            await indexer.scanWorkspace();
-            cs.showNotification?.(`Middleware '${blueprintName}' успешно создан в ${targetPath}`, 'success');
-          } else {
-            await fetch('/api/fs/file', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'X-ConfigStudio-Web': '1' },
-              body: JSON.stringify({ path: targetPath, content: yamlContent }),
-            });
-            await indexer.scanWorkspace();
-            cs?.openFile?.(targetPath, { line: 1, highlight: true });
-          }
-
-          close();
-          if (onCreated) onCreated(targetPath);
-        } catch (err: any) {
-          alert(`Ошибка при создании middleware: ${err.message}`);
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'Создать mw-файл и открыть';
-        }
-      }
-    });
+        },
+      });
+      uiControllers.push(submitCtrl);
+    }
   }
 
   renderModal();
