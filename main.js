@@ -4,6 +4,17 @@ var ConfigStudioTraefikPlugin = (() => {
   var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
+  // node_modules/@config-studio/plugin-sdk/dist/index.mjs
+  function getCS() {
+    if (typeof window !== "undefined" && window.ConfigStudio) {
+      return window.ConfigStudio;
+    }
+    return globalThis.ConfigStudio;
+  }
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
   // src/linter.ts
   function lintTraefikIndex(index) {
     const issues = [];
@@ -46,10 +57,11 @@ var ConfigStudioTraefikPlugin = (() => {
     });
     const hostEntryPointMap = /* @__PURE__ */ new Map();
     index.routers.forEach((router) => {
-      if (!router.host) return;
+      const host = router.host;
+      if (!host) return;
       const entryPoints = router.entryPoints.length > 0 ? router.entryPoints : ["default"];
       entryPoints.forEach((ep) => {
-        const key = `${router.host.toLowerCase()}::${ep.toLowerCase()}`;
+        const key = `${host.toLowerCase()}::${ep.toLowerCase()}`;
         const list = hostEntryPointMap.get(key) || [];
         list.push({
           routerId: router.id,
@@ -1066,7 +1078,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
 
   // src/doctor.ts
   function runLocalAudit(index) {
-    const issues = index.issues || [];
+    const issues = index?.issues || [];
     const errorsCount = issues.filter((i) => i.severity === "error").length;
     const warningsCount = issues.filter((i) => i.severity === "warning").length;
     let overallStatus = "healthy";
@@ -1076,9 +1088,9 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       overallStatus = "warning";
     }
     const localSummary = {
-      routersCount: index.routers?.size || 0,
-      servicesCount: index.services?.size || 0,
-      middlewaresCount: index.middlewares?.size || 0,
+      routersCount: index?.routers?.size || 0,
+      servicesCount: index?.services?.size || 0,
+      middlewaresCount: index?.middlewares?.size || 0,
       issuesCount: issues.length,
       errorsCount,
       warningsCount
@@ -1232,7 +1244,9 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
 
   // src/ui/doctorModal.ts
   function openDoctorModal(indexer, onOpenMatrix) {
-    const cs = window.ConfigStudio;
+    const bridge = getCS();
+    if (!bridge?.ui) return;
+    const cs = bridge;
     let issuesTableCtrl = null;
     let runtimeErrListCtrl = null;
     let unloadedListCtrl = null;
@@ -1274,7 +1288,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
     let isExecutingSsh = false;
     function render() {
       cleanupDoctorControllers();
-      const cs2 = window.ConfigStudio;
+      if (!cs) return;
       const { localSummary, issues, apiStatus, overallStatus } = report;
       let badgeStatus = "success";
       let overallBadgeText = "HEALTHY: \u0412\u0441\u0435 \u0441\u0441\u044B\u043B\u043A\u0438 \u0438 \u043F\u0440\u0430\u0432\u0438\u043B\u0430 \u0432 \u043D\u043E\u0440\u043C\u0435";
@@ -1374,7 +1388,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       const statusHost = modalCtrl.headerActionsEl.querySelector("#cs-doctor-status-host");
       if (statusHost) {
         uiControllers.push(
-          cs2.ui.renderStatusBadge(statusHost, {
+          cs.ui.renderStatusBadge(statusHost, {
             text: overallBadgeText,
             status: badgeStatus,
             dot: true,
@@ -1387,7 +1401,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
         const mountMetric = (cfg) => {
           const slot = document.createElement("div");
           metricsHost.appendChild(slot);
-          uiControllers.push(cs2.ui.renderStatCard(slot, cfg));
+          uiControllers.push(cs.ui.renderStatCard(slot, cfg));
         };
         mountMetric({ label: "\u041C\u0430\u0440\u0448\u0440\u0443\u0442\u0438\u0437\u0430\u0442\u043E\u0440\u044B (Routers)", value: localSummary.routersCount, tone: "neutral", dense: true });
         mountMetric({ label: "\u0421\u0435\u0440\u0432\u0438\u0441\u044B \u0431\u044D\u043A\u0435\u043D\u0434\u0430 (Services)", value: localSummary.servicesCount, tone: "neutral", dense: true });
@@ -1402,7 +1416,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       const cleanHost = modal.querySelector("#cs-doctor-clean-host");
       if (cleanHost) {
         uiControllers.push(
-          cs2.ui.renderEmptyState(cleanHost, {
+          cs.ui.renderEmptyState(cleanHost, {
             title: "\u041E\u0448\u0438\u0431\u043E\u043A \u0446\u0435\u043B\u043E\u0441\u0442\u043D\u043E\u0441\u0442\u0438 \u043D\u0435 \u043E\u0431\u043D\u0430\u0440\u0443\u0436\u0435\u043D\u043E",
             description: "\u0412\u0441\u0435 \u0441\u0441\u044B\u043B\u043A\u0438 \u043D\u0430 middlewares (@file) \u0438 \u0431\u044D\u043A\u0435\u043D\u0434-\u0441\u0435\u0440\u0432\u0438\u0441\u044B \u0432\u0430\u043B\u0438\u0434\u043D\u044B. \u041A\u043E\u043B\u043B\u0438\u0437\u0438\u0439 Host() \u043D\u0430 \u043E\u0434\u0438\u043D\u0430\u043A\u043E\u0432\u044B\u0445 EntryPoints \u0431\u0435\u0437 \u043F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E."
           })
@@ -1411,7 +1425,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       const diagTabsHost = modal.querySelector("#cs-diag-tabs-host");
       if (diagTabsHost) {
         uiControllers.push(
-          cs2.ui.renderPillTabs(diagTabsHost, {
+          cs.ui.renderPillTabs(diagTabsHost, {
             variant: "segmented",
             size: "sm",
             activeId: activeDiagMode,
@@ -1432,7 +1446,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       const apiHintHost = modal.querySelector("#cs-doctor-api-hint-host");
       if (apiHintHost) {
         uiControllers.push(
-          cs2.ui.renderCallout(apiHintHost, {
+          cs.ui.renderCallout(apiHintHost, {
             variant: "info",
             html: "\u041D\u0430\u0436\u043C\u0438\u0442\u0435 <strong>\xAB\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C API\xBB</strong> \u0434\u043B\u044F \u043F\u0440\u044F\u043C\u043E\u0433\u043E \u0437\u0430\u043F\u0440\u043E\u0441\u0430 \u043A \u0440\u0430\u043D\u0442\u0430\u0439\u043C\u0443 Traefik (\u044D\u043D\u0434\u043F\u043E\u0438\u043D\u0442\u044B <code>/api/version</code>, <code>/api/overview</code>, <code>/api/rawdata</code>)."
           })
@@ -1443,7 +1457,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
         const mountDetail = (label, value) => {
           const slot = document.createElement("div");
           apiDetailsHost.appendChild(slot);
-          uiControllers.push(cs2.ui.renderStatCard(slot, { label, value, tone: "info", dense: true }));
+          uiControllers.push(cs.ui.renderStatCard(slot, { label, value, tone: "info", dense: true }));
         };
         mountDetail("\u0412\u0435\u0440\u0441\u0438\u044F Traefik", apiStatus.version || "Unknown");
         mountDetail("\u0410\u043A\u0442\u0438\u0432\u043D\u044B\u0445 Routers (HTTP)", apiStatus.overview?.httpRoutersTotal ?? "\u043D/\u0434");
@@ -1453,7 +1467,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       const apiOkHost = modal.querySelector("#cs-doctor-api-ok-host");
       if (apiOkHost) {
         uiControllers.push(
-          cs2.ui.renderCallout(apiOkHost, {
+          cs.ui.renderCallout(apiOkHost, {
             variant: "success",
             message: "\u0412\u0441\u0435 \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438 \u0432 \u043F\u0430\u043C\u044F\u0442\u0438 Traefik \u0440\u0430\u0431\u043E\u0442\u0430\u044E\u0442 \u0448\u0442\u0430\u0442\u043D\u043E (\u0441\u0442\u0430\u0442\u0443\u0441 enabled, 0 \u043E\u0448\u0438\u0431\u043E\u043A \u043A\u043E\u043C\u043F\u0438\u043B\u044F\u0446\u0438\u0438)."
           })
@@ -1462,7 +1476,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       const apiErrHost = modal.querySelector("#cs-doctor-api-err-host");
       if (apiErrHost) {
         uiControllers.push(
-          cs2.ui.renderCallout(apiErrHost, {
+          cs.ui.renderCallout(apiErrHost, {
             variant: "error",
             title: `Traefik API \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u043F\u043E \u0430\u0434\u0440\u0435\u0441\u0443: ${apiStatus.url}`,
             html: `<div>${escapeHtml(apiStatus.error || "Connection failed")}</div><div class="mt-1 text-[11px] opacity-80">\u0423\u0431\u0435\u0434\u0438\u0442\u0435\u0441\u044C, \u0447\u0442\u043E Traefik \u0437\u0430\u043F\u0443\u0449\u0435\u043D \u0438 \u0432 \u0435\u0433\u043E \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D REST API: <code>api: { insecure: true, dashboard: true }</code> (\u043F\u043E\u0440\u0442 8080 \u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E).</div>`
@@ -1472,7 +1486,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       const sshHintHost = modal.querySelector("#cs-doctor-ssh-hint-host");
       if (sshHintHost) {
         uiControllers.push(
-          cs2.ui.renderCallout(sshHintHost, {
+          cs.ui.renderCallout(sshHintHost, {
             variant: "info",
             html: "\u0423\u0434\u0430\u043B\u0435\u043D\u043D\u0430\u044F \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438 \u0438 \u0437\u0434\u043E\u0440\u043E\u0432\u044C\u044F \u043A\u043E\u043D\u0442\u0435\u0439\u043D\u0435\u0440\u0430 Traefik \u0447\u0435\u0440\u0435\u0437 \u044D\u043D\u0434\u043F\u043E\u0438\u043D\u0442 \u044F\u0434\u0440\u0430 <code>POST /api/ssh/exec</code>. \u0412\u044B\u043F\u043E\u043B\u043D\u044F\u0435\u0442 <code>traefik healthcheck</code> \u0438\u043B\u0438 <code>traefik version</code> \u043D\u0430 \u0443\u0434\u0430\u043B\u0435\u043D\u043D\u043E\u043C \u0441\u0435\u0440\u0432\u0435\u0440\u0435."
           })
@@ -1481,7 +1495,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       const sshOkHost = modal.querySelector("#cs-doctor-ssh-ok-host");
       if (sshOkHost) {
         uiControllers.push(
-          cs2.ui.renderCallout(sshOkHost, {
+          cs.ui.renderCallout(sshOkHost, {
             variant: "success",
             html: `\u041A\u043E\u043C\u0430\u043D\u0434\u0430 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0430 \u043D\u0430 \u0443\u0437\u043B\u0435 <strong>${escapeHtml(remoteSshStatus.hostId || "")}</strong> (\u041A\u043E\u0434: ${remoteSshStatus.exitCode}, \u0412\u0440\u0435\u043C\u044F: ${remoteSshStatus.durationMs}ms)`
           })
@@ -1490,7 +1504,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       const sshLogHost = modal.querySelector("#cs-doctor-ssh-log-host");
       if (sshLogHost) {
         uiControllers.push(
-          cs2.ui.renderCodeBlock(sshLogHost, {
+          cs.ui.renderCodeBlock(sshLogHost, {
             code: remoteSshStatus.stdout || remoteSshStatus.stderr || "No output",
             language: "bash",
             copyable: true,
@@ -1502,7 +1516,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       const sshErrHost = modal.querySelector("#cs-doctor-ssh-err-host");
       if (sshErrHost) {
         uiControllers.push(
-          cs2.ui.renderCallout(sshErrHost, {
+          cs.ui.renderCallout(sshErrHost, {
             variant: "warning",
             title: "\u041E\u0448\u0438\u0431\u043A\u0430 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u044F \u0443\u0434\u0430\u043B\u0435\u043D\u043D\u043E\u0439 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438 SSH",
             message: remoteSshStatus.error || "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0432\u044B\u043F\u043E\u043B\u043D\u0438\u0442\u044C \u0443\u0434\u0430\u043B\u0435\u043D\u043D\u0443\u044E \u043A\u043E\u043C\u0430\u043D\u0434\u0443"
@@ -1511,7 +1525,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       }
       const issuesHost = modal.querySelector("#cs-doctor-issues-table-host");
       if (issuesHost && issues.length > 0) {
-        issuesTableCtrl = cs2.ui.renderTable(issuesHost, {
+        issuesTableCtrl = cs.ui.renderTable(issuesHost, {
           dense: true,
           maxHeight: "36vh",
           rowKey: (iss, idx) => `${iss.code}:${iss.file}:${iss.line}:${idx}`,
@@ -1562,8 +1576,8 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
                     variant: "secondary",
                     size: "xs",
                     onClick: () => {
-                      if (cs2?.openFile) {
-                        cs2.openFile(iss.file, { line: Number(iss.line) || 1, highlight: true });
+                      if (cs?.openFile) {
+                        cs.openFile(iss.file, { line: Number(iss.line) || 1, highlight: true });
                         modalCtrl.close();
                       }
                     }
@@ -1577,7 +1591,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       }
       const runtimeErrHost = modal.querySelector("#cs-doctor-runtime-errors-host");
       if (runtimeErrHost && apiStatus.runtimeErrors.length > 0) {
-        runtimeErrListCtrl = cs2.ui.renderList(runtimeErrHost, {
+        runtimeErrListCtrl = cs.ui.renderList(runtimeErrHost, {
           variant: "cards",
           dense: true,
           scrollable: true,
@@ -1592,7 +1606,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       }
       const unloadedHost = modal.querySelector("#cs-doctor-unloaded-host");
       if (unloadedHost && apiStatus.unloadedConfigs.length > 0) {
-        unloadedListCtrl = cs2.ui.renderList(unloadedHost, {
+        unloadedListCtrl = cs.ui.renderList(unloadedHost, {
           variant: "rows",
           dense: true,
           scrollable: true,
@@ -1606,10 +1620,10 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       bindEvents();
     }
     function bindEvents() {
-      const cs2 = window.ConfigStudio;
+      if (!cs) return;
       const close = () => modalCtrl.close();
       uiControllers.push(
-        cs2.ui.renderButton(modalCtrl.footerEl.querySelector("#cs-doctor-matrix-host"), {
+        cs.ui.renderButton(modalCtrl.footerEl.querySelector("#cs-doctor-matrix-host"), {
           label: "\u041C\u0430\u0442\u0440\u0438\u0446\u0430 \u043F\u0440\u0430\u0432\u0438\u043B",
           variant: "secondary",
           size: "sm",
@@ -1618,7 +1632,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
             if (onOpenMatrix) onOpenMatrix();
           }
         }),
-        cs2.ui.renderButton(modalCtrl.footerEl.querySelector("#cs-doctor-dashboard-host"), {
+        cs.ui.renderButton(modalCtrl.footerEl.querySelector("#cs-doctor-dashboard-host"), {
           label: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C Dashboard",
           variant: "secondary",
           size: "sm",
@@ -1627,13 +1641,13 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
             window.open(`${url}/dashboard/`, "_blank");
           }
         }),
-        cs2.ui.renderButton(modalCtrl.footerEl.querySelector("#cs-doctor-close-host"), {
+        cs.ui.renderButton(modalCtrl.footerEl.querySelector("#cs-doctor-close-host"), {
           label: "\u0417\u0430\u043A\u0440\u044B\u0442\u044C",
           variant: "primary",
           size: "sm",
           onClick: close
         }),
-        cs2.ui.renderButton(modalCtrl.headerActionsEl.querySelector("#cs-doctor-rescan-host"), {
+        cs.ui.renderButton(modalCtrl.headerActionsEl.querySelector("#cs-doctor-rescan-host"), {
           label: "\u21BB \u041F\u0435\u0440\u0435\u0441\u043A\u0430\u043D\u0438\u0440\u043E\u0432\u0430\u0442\u044C",
           title: "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0430\u0443\u0434\u0438\u0442",
           variant: "secondary",
@@ -1646,7 +1660,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
         })
       );
       const apiUrlHost = modal.querySelector("#cs-doctor-api-url-host");
-      const apiUrlCtrl = apiUrlHost ? cs2.ui.renderInput(apiUrlHost, {
+      const apiUrlCtrl = apiUrlHost ? cs.ui.renderInput(apiUrlHost, {
         value: report.apiStatus.url || defaultApiUrl,
         placeholder: "http://localhost:8080"
       }) : null;
@@ -1654,7 +1668,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       const testApiHost = modal.querySelector("#cs-doctor-test-api-host");
       if (testApiHost) {
         uiControllers.push(
-          cs2.ui.renderButton(testApiHost, {
+          cs.ui.renderButton(testApiHost, {
             label: isCheckingApi ? "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430..." : "\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C API",
             variant: "primary",
             size: "sm",
@@ -1666,7 +1680,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
               isCheckingApi = true;
               render();
               try {
-                const nextApiStatus = await queryTraefikApi(url, indexer.getIndex());
+                const nextApiStatus = await queryTraefikApi(url, indexer.getIndex() ?? void 0);
                 report.apiStatus = nextApiStatus;
               } catch (err) {
                 report.apiStatus = {
@@ -1686,13 +1700,13 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
         );
       }
       const sshHostMount = modal.querySelector("#cs-doctor-ssh-host-host");
-      const sshHostCtrl = sshHostMount ? cs2.ui.renderInput(sshHostMount, {
+      const sshHostCtrl = sshHostMount ? cs.ui.renderInput(sshHostMount, {
         value: remoteSshStatus.hostId || "localhost",
         placeholder: "Host ID / localhost"
       }) : null;
       if (sshHostCtrl) uiControllers.push(sshHostCtrl);
       const sshCmdMount = modal.querySelector("#cs-doctor-ssh-cmd-host");
-      const sshCmdCtrl = sshCmdMount ? cs2.ui.renderInput(sshCmdMount, {
+      const sshCmdCtrl = sshCmdMount ? cs.ui.renderInput(sshCmdMount, {
         value: remoteSshStatus.command || "docker exec traefik traefik healthcheck",
         placeholder: "docker exec traefik traefik healthcheck",
         className: "font-mono"
@@ -1701,7 +1715,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       const runSshHost = modal.querySelector("#cs-doctor-run-ssh-host");
       if (runSshHost) {
         uiControllers.push(
-          cs2.ui.renderButton(runSshHost, {
+          cs.ui.renderButton(runSshHost, {
             label: isExecutingSsh ? "\u0412\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0435..." : "\u0417\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u044C SSH Exec",
             variant: "primary",
             size: "sm",
@@ -1736,14 +1750,12 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
     }
     render();
   }
-  function escapeHtml(str) {
-    if (!str) return "";
-    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  }
 
   // src/ui/matrixModal.ts
   function openMatrixModal(indexer, onOpenWizard, onOpenDoctor) {
-    const cs = window.ConfigStudio;
+    const bridge = getCS();
+    if (!bridge?.ui) return;
+    const cs = bridge;
     let isAlive = true;
     let currentFilter = "all";
     let currentSearch = "";
@@ -1922,9 +1934,9 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
             sortValue: (r) => r.id,
             render: (r) => ({
               html: `<div class="cs-traefik-cell-main">
-              <span class="cs-traefik-router-name">${escapeHtml2(r.id)}</span>
-              <span class="cs-traefik-file-link" data-file="${escapeHtml2(r.file)}" data-line="${r.line}">
-                ${escapeHtml2(getBasename(r.file))}:${r.line}
+              <span class="cs-traefik-router-name">${escapeHtml(r.id)}</span>
+              <span class="cs-traefik-file-link" data-file="${escapeHtml(r.file)}" data-line="${r.line}">
+                ${escapeHtml(getBasename(r.file))}:${r.line}
               </span>
             </div>`
             })
@@ -1935,8 +1947,8 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
             sortable: true,
             sortValue: (r) => r.host || r.rule,
             render: (r) => ({
-              html: `<div class="cs-traefik-cell-host" title="${escapeHtml2(r.rule)}">
-              ${r.host ? `<span class="cs-traefik-host-text">${escapeHtml2(r.host)}</span>` : `<code class="cs-traefik-rule-code">${escapeHtml2(r.rule)}</code>`}
+              html: `<div class="cs-traefik-cell-host" title="${escapeHtml(r.rule)}">
+              ${r.host ? `<span class="cs-traefik-host-text">${escapeHtml(r.host)}</span>` : `<code class="cs-traefik-rule-code">${escapeHtml(r.rule)}</code>`}
             </div>`
             })
           },
@@ -1945,7 +1957,7 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
             label: "EntryPoints",
             hideBelow: "sm",
             render: (r) => ({
-              html: r.entryPoints.map((ep) => `<span class="cs-traefik-ep-badge">${escapeHtml2(ep)}</span>`).join(" ") || "\u2014"
+              html: r.entryPoints.map((ep) => `<span class="cs-traefik-ep-badge">${escapeHtml(ep)}</span>`).join(" ") || "\u2014"
             })
           },
           {
@@ -1967,10 +1979,10 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
               const backendUrls = svc?.servers?.join(", ") || "\u2014";
               return {
                 html: `<div class="cs-traefik-backend-cell">
-                <span class="cs-traefik-svc-name" title="${svc ? `${escapeHtml2(getBasename(svc.file))}:${svc.line}` : "\u041D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D"}" data-file="${escapeHtml2(svc?.file || r.file)}" data-line="${svc?.line || r.serviceLine || r.line}">
-                  ${escapeHtml2(r.service)}
+                <span class="cs-traefik-svc-name" title="${svc ? `${escapeHtml(getBasename(svc.file))}:${svc.line}` : "\u041D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D"}" data-file="${escapeHtml(svc?.file || r.file)}" data-line="${svc?.line || r.serviceLine || r.line}">
+                  ${escapeHtml(r.service)}
                 </span>
-                <span class="cs-traefik-backend-url" title="${escapeHtml2(backendUrls)}">${escapeHtml2(backendUrls)}</span>
+                <span class="cs-traefik-backend-url" title="${escapeHtml(backendUrls)}">${escapeHtml(backendUrls)}</span>
               </div>`
               };
             }
@@ -1986,8 +1998,8 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
                 const exists = index.middlewares.has(clean);
                 const mwDef = index.middlewares.get(clean);
                 const title = exists ? `${clean} (${mwDef?.summary || mwDef?.type})` : `\u041E\u0428\u0418\u0411\u041A\u0410: Middleware '${clean}' \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D \u0432 \u043F\u0440\u0430\u0432\u0438\u043B\u0430\u0445!`;
-                return `<span class="cs-traefik-mw-badge ${exists ? "valid" : "invalid"}" title="${escapeHtml2(title)}" data-mw="${escapeHtml2(mw)}" data-file="${escapeHtml2(r.file)}" data-line="${r.middlewareLines?.[mw] || r.line}">
-                ${escapeHtml2(clean)}${!exists ? '<span class="cs-mw-broken">\u2716</span>' : ""}
+                return `<span class="cs-traefik-mw-badge ${exists ? "valid" : "invalid"}" title="${escapeHtml(title)}" data-mw="${escapeHtml(mw)}" data-file="${escapeHtml(r.file)}" data-line="${r.middlewareLines?.[mw] || r.line}">
+                ${escapeHtml(clean)}${!exists ? '<span class="cs-mw-broken">\u2716</span>' : ""}
               </span>`;
               });
               return { html: `<div class="cs-traefik-mw-list">${mwBadges.join("")}</div>` };
@@ -2081,8 +2093,8 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
           const file = el.getAttribute("data-file");
           const lineStr = el.getAttribute("data-line");
           const line = lineStr ? parseInt(lineStr, 10) : 1;
-          if (file && window.ConfigStudio?.openFile) {
-            window.ConfigStudio.openFile(file, { line, highlight: true });
+          if (file && cs.openFile) {
+            void cs.openFile(file, { line, highlight: true });
             closeModal();
           }
         });
@@ -2093,14 +2105,14 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
           const mwName = badge.getAttribute("data-mw");
           if (!mwName) return;
           const def = indexer.findDefinition(mwName);
-          if (def && window.ConfigStudio?.openFile) {
-            window.ConfigStudio.openFile(def.file, { line: def.line, highlight: true });
+          if (def && cs.openFile) {
+            void cs.openFile(def.file, { line: def.line, highlight: true });
             closeModal();
           } else {
             const file = badge.getAttribute("data-file");
             const lineStr = badge.getAttribute("data-line");
-            if (file && window.ConfigStudio?.openFile) {
-              window.ConfigStudio.openFile(file, { line: lineStr ? parseInt(lineStr, 10) : 1, highlight: true });
+            if (file && cs.openFile) {
+              void cs.openFile(file, { line: lineStr ? parseInt(lineStr, 10) : 1, highlight: true });
               closeModal();
             }
           }
@@ -2111,10 +2123,6 @@ Defined in [${svc.file}:${svc.line}](file://${svc.file}#L${svc.line})`
       modalCtrl.close();
     }
     renderContent();
-  }
-  function escapeHtml2(str) {
-    if (!str) return "";
-    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
   function getBasename(path) {
     if (!path) return "";
@@ -2412,7 +2420,9 @@ ${cidrLines}
 
   // src/ui/wizardModal.ts
   function openWizardModal(indexer, onCreated, initialMode = "service") {
-    const cs = window.ConfigStudio;
+    const bridge = getCS();
+    if (!bridge?.ui) return;
+    const cs = bridge;
     const uiControllers = [];
     const cleanupControllers = () => {
       while (uiControllers.length > 0) uiControllers.pop()?.destroy?.();
@@ -2530,11 +2540,11 @@ ${cidrLines}
         <div class="cs-mw-checkbox-grid">
           ${availableMiddlewares.length > 0 ? availableMiddlewares.map(
         (mw) => `
-              <div class="cs-mw-checkbox-card ${serviceState.middlewares.includes(mw.id) ? "selected" : ""}" data-mw-card="${escapeHtml3(mw.id)}">
-                <div class="cs-mw-check-host" data-mw-id="${escapeHtml3(mw.id)}"></div>
+              <div class="cs-mw-checkbox-card ${serviceState.middlewares.includes(mw.id) ? "selected" : ""}" data-mw-card="${escapeHtml(mw.id)}">
+                <div class="cs-mw-check-host" data-mw-id="${escapeHtml(mw.id)}"></div>
                 <div class="cs-mw-info">
-                  <div class="cs-mw-name">${escapeHtml3(mw.id)}</div>
-                  <div class="cs-mw-type">${escapeHtml3(mw.summary || mw.type)}</div>
+                  <div class="cs-mw-name">${escapeHtml(mw.id)}</div>
+                  <div class="cs-mw-type">${escapeHtml(mw.summary || mw.type)}</div>
                 </div>
               </div>
             `
@@ -2552,8 +2562,8 @@ ${cidrLines}
           ${MIDDLEWARE_BLUEPRINTS.map(
         (bp) => `
             <div class="cs-bp-card ${bp.type === selectedBlueprintType ? "selected" : ""}" data-bp-type="${bp.type}">
-              <div class="cs-bp-card-title">${escapeHtml3(bp.title)}</div>
-              <div class="cs-bp-card-desc">${escapeHtml3(bp.description)}</div>
+              <div class="cs-bp-card-title">${escapeHtml(bp.title)}</div>
+              <div class="cs-bp-card-desc">${escapeHtml(bp.description)}</div>
             </div>
           `
       ).join("")}
@@ -2574,15 +2584,15 @@ ${cidrLines}
         if (f.type === "boolean") {
           return `
                 <div class="cs-form-group">
-                  <div class="cs-bp-checkbox-host" data-field-key="${f.key}" data-field-label="${escapeHtml3(f.label)}"></div>
-                  ${f.hint ? `<div class="cs-form-hint">${escapeHtml3(f.hint)}</div>` : ""}
+                  <div class="cs-bp-checkbox-host" data-field-key="${f.key}" data-field-label="${escapeHtml(f.label)}"></div>
+                  ${f.hint ? `<div class="cs-form-hint">${escapeHtml(f.hint)}</div>` : ""}
                 </div>
               `;
         }
         return `
               <div class="cs-form-group">
                 <div class="cs-bp-field-host" data-field-key="${f.key}"></div>
-                ${f.hint ? `<div class="cs-form-hint">${escapeHtml3(f.hint)}</div>` : ""}
+                ${f.hint ? `<div class="cs-form-hint">${escapeHtml(f.hint)}</div>` : ""}
               </div>
             `;
       }).join("")}
@@ -2918,10 +2928,6 @@ ${cidrLines}
     }
     return dir ? `${dir}/${slug}.yml` : `${slug}.yml`;
   }
-  function escapeHtml3(str) {
-    if (!str) return "";
-    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  }
 
   // src/index.ts
   var StudioFsProvider = class {
@@ -3004,7 +3010,7 @@ ${cidrLines}
       return "";
     }
     async batchRead(req) {
-      const cs = window.ConfigStudio;
+      const cs = getCS();
       if (cs?.fs?.batchRead) {
         try {
           const res = await cs.fs.batchRead(req);
@@ -3035,11 +3041,12 @@ ${cidrLines}
     }
   };
   (function initTraefikPlugin() {
-    const cs = window.ConfigStudio;
-    if (!cs) {
+    const bridge = getCS();
+    if (!bridge) {
       console.warn("[TraefikPlugin] ConfigStudio global API not found.");
       return;
     }
+    const cs = bridge;
     const fs = new StudioFsProvider();
     const indexer = new TraefikWorkspaceIndexer(fs);
     function updateEditorMarkers(editor, monacoInstance) {
@@ -3282,7 +3289,7 @@ ${cidrLines}
       id: "cs-ctx-traefik-dashboard",
       label: "Traefik: \u041E\u0442\u043A\u0440\u044B\u0442\u044C Dashboard",
       icon: "terminal",
-      group: "view",
+      group: "open",
       order: 43,
       fileMatches: [".yml", ".yaml"],
       targetType: "any",

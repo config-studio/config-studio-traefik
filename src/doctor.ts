@@ -43,8 +43,8 @@ export interface TraefikDoctorReport {
 /**
  * Runs a local AST and reference integrity audit using the indexed files.
  */
-export function runLocalAudit(index: TraefikIndex): TraefikDoctorReport {
-  const issues = index.issues || [];
+export function runLocalAudit(index: TraefikIndex | null): TraefikDoctorReport {
+  const issues = index?.issues || [];
   const errorsCount = issues.filter((i) => i.severity === 'error').length;
   const warningsCount = issues.filter((i) => i.severity === 'warning').length;
 
@@ -56,9 +56,9 @@ export function runLocalAudit(index: TraefikIndex): TraefikDoctorReport {
   }
 
   const localSummary: TraefikDoctorSummary = {
-    routersCount: index.routers?.size || 0,
-    servicesCount: index.services?.size || 0,
-    middlewaresCount: index.middlewares?.size || 0,
+    routersCount: index?.routers?.size || 0,
+    servicesCount: index?.services?.size || 0,
+    middlewaresCount: index?.middlewares?.size || 0,
     issuesCount: issues.length,
     errorsCount,
     warningsCount,

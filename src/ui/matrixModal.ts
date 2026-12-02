@@ -1,3 +1,4 @@
+import { escapeHtml, getCS } from '@config-studio/plugin-sdk';
 import { TraefikWorkspaceIndexer } from '../indexer';
 import { TraefikRouter, TraefikService } from '../types';
 
@@ -6,7 +7,9 @@ export function openMatrixModal(
   onOpenWizard: () => void,
   onOpenDoctor?: () => void
 ) {
-  const cs = (window as any).ConfigStudio;
+  const bridge = getCS();
+  if (!bridge?.ui) return;
+  const cs = bridge;
   let isAlive = true;
   let currentFilter = 'all';
   let currentSearch = '';
@@ -389,8 +392,8 @@ export function openMatrixModal(
         const lineStr = el.getAttribute('data-line');
         const line = lineStr ? parseInt(lineStr, 10) : 1;
 
-        if (file && (window as any).ConfigStudio?.openFile) {
-          (window as any).ConfigStudio.openFile(file, { line, highlight: true });
+        if (file && cs.openFile) {
+          void cs.openFile(file, { line, highlight: true });
           closeModal();
         }
       });
@@ -403,15 +406,15 @@ export function openMatrixModal(
         const mwName = badge.getAttribute('data-mw');
         if (!mwName) return;
         const def = indexer.findDefinition(mwName);
-        if (def && (window as any).ConfigStudio?.openFile) {
-          (window as any).ConfigStudio.openFile(def.file, { line: def.line, highlight: true });
+        if (def && cs.openFile) {
+          void cs.openFile(def.file, { line: def.line, highlight: true });
           closeModal();
         } else {
           // If not found in index, jump to reference in router
           const file = badge.getAttribute('data-file');
           const lineStr = badge.getAttribute('data-line');
-          if (file && (window as any).ConfigStudio?.openFile) {
-            (window as any).ConfigStudio.openFile(file, { line: lineStr ? parseInt(lineStr, 10) : 1, highlight: true });
+          if (file && cs.openFile) {
+            void cs.openFile(file, { line: lineStr ? parseInt(lineStr, 10) : 1, highlight: true });
             closeModal();
           }
         }
@@ -424,11 +427,6 @@ export function openMatrixModal(
   }
 
   renderContent();
-}
-
-function escapeHtml(str: string): string {
-  if (!str) return '';
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 function getBasename(path: string): string {

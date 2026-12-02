@@ -1,8 +1,11 @@
+import { escapeHtml, getCS } from '@config-studio/plugin-sdk';
 import { executeRemoteDoctorSsh, queryTraefikApi, RemoteSshStatus, runLocalAudit, TraefikDoctorReport } from '../doctor';
 import { TraefikWorkspaceIndexer } from '../indexer';
 
 export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?: () => void) {
-  const cs = (window as any).ConfigStudio;
+  const bridge = getCS();
+  if (!bridge?.ui) return;
+  const cs = bridge;
   let issuesTableCtrl: any = null;
   let runtimeErrListCtrl: any = null;
   let unloadedListCtrl: any = null;
@@ -48,7 +51,7 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
 
   function render() {
     cleanupDoctorControllers();
-    const cs = (window as any).ConfigStudio;
+    if (!cs) return;
     const { localSummary, issues, apiStatus, overallStatus } = report;
 
     let badgeStatus: 'success' | 'warning' | 'error' = 'success';
@@ -429,7 +432,7 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
   }
 
   function bindEvents() {
-    const cs = (window as any).ConfigStudio;
+    if (!cs) return;
 
     const close = () => modalCtrl.close();
 
@@ -497,7 +500,7 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
             render();
 
             try {
-              const nextApiStatus = await queryTraefikApi(url, indexer.getIndex());
+              const nextApiStatus = await queryTraefikApi(url, indexer.getIndex() ?? undefined);
               report.apiStatus = nextApiStatus;
             } catch (err: any) {
               report.apiStatus = {
@@ -577,9 +580,4 @@ export function openDoctorModal(indexer: TraefikWorkspaceIndexer, onOpenMatrix?:
   }
 
   render();
-}
-
-function escapeHtml(str: string): string {
-  if (!str) return '';
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }

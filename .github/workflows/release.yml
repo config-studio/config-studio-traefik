@@ -28,8 +28,9 @@ jobs:
         run: |
           npm ci
 
-      - name: Run Unit Tests
+      - name: Run Typecheck & Unit Tests
         run: |
+          npm run typecheck
           npm run test:ts
 
       - name: Build Plugin Bundle (main.js)
@@ -38,7 +39,7 @@ jobs:
 
       - name: Install cspkg packager
         run: |
-          sudo curl -sSL -f -L https://github.com/EdvardBaldanov/config-studio-plugin-docs/releases/download/v1.0.0/cspkg-linux-amd64 -o /usr/local/bin/cspkg
+          sudo curl -sSL -f -L https://github.com/config-studio/config-studio-plugin-docs/releases/download/v1.0.0/cspkg-linux-amd64 -o /usr/local/bin/cspkg
           sudo chmod +x /usr/local/bin/cspkg
           cspkg version
 

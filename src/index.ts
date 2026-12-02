@@ -1,3 +1,4 @@
+import { getCS } from '@config-studio/plugin-sdk';
 import { FsProvider, TraefikWorkspaceIndexer } from './indexer';
 import { extractTokenAtPosition, setupMonacoTraefik } from './monacoProvider';
 import { createTraefikOutlineProvider } from './outlineProvider';
@@ -104,7 +105,7 @@ class StudioFsProvider implements FsProvider {
   }
 
   async batchRead(req: { paths?: string[]; patterns?: string[]; root?: string }): Promise<Record<string, string>> {
-    const cs = (window as any).ConfigStudio;
+    const cs = getCS();
     if (cs?.fs?.batchRead) {
       try {
         const res = await cs.fs.batchRead(req);
@@ -139,11 +140,12 @@ class StudioFsProvider implements FsProvider {
 
 // Plugin Initialization
 (function initTraefikPlugin() {
-  const cs = (window as any).ConfigStudio;
-  if (!cs) {
+  const bridge = getCS();
+  if (!bridge) {
     console.warn('[TraefikPlugin] ConfigStudio global API not found.');
     return;
   }
+  const cs = bridge;
 
   const fs = new StudioFsProvider();
   const indexer = new TraefikWorkspaceIndexer(fs);
@@ -428,7 +430,7 @@ class StudioFsProvider implements FsProvider {
     id: 'cs-ctx-traefik-dashboard',
     label: 'Traefik: Открыть Dashboard',
     icon: 'terminal',
-    group: 'view',
+    group: 'open',
     order: 43,
     fileMatches: ['.yml', '.yaml'],
     targetType: 'any',

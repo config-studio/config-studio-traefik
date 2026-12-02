@@ -61,11 +61,12 @@ export function lintTraefikIndex(index: TraefikIndex): LinterIssue[] {
   const hostEntryPointMap = new Map<string, { routerId: string; file: string; line: number; priority?: number }[]>();
 
   index.routers.forEach((router) => {
-    if (!router.host) return;
+    const host = router.host;
+    if (!host) return;
 
     const entryPoints = router.entryPoints.length > 0 ? router.entryPoints : ['default'];
     entryPoints.forEach((ep) => {
-      const key = `${router.host.toLowerCase()}::${ep.toLowerCase()}`;
+      const key = `${host.toLowerCase()}::${ep.toLowerCase()}`;
       const list = hostEntryPointMap.get(key) || [];
       list.push({
         routerId: router.id,

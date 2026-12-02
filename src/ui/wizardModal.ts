@@ -1,3 +1,4 @@
+import { escapeHtml, getCS } from '@config-studio/plugin-sdk';
 import { generateMiddlewareYaml, generateServiceYaml, MIDDLEWARE_BLUEPRINTS } from '../generator';
 import { TraefikWorkspaceIndexer } from '../indexer';
 import { MiddlewareRecipeType, NewServiceConfig } from '../types';
@@ -7,7 +8,9 @@ export function openWizardModal(
   onCreated?: (filePath: string) => void,
   initialMode: 'service' | 'blueprint' = 'service'
 ) {
-  const cs = (window as any).ConfigStudio;
+  const bridge = getCS();
+  if (!bridge?.ui) return;
+  const cs = bridge;
   const uiControllers: Array<{ destroy?: () => void }> = [];
   const cleanupControllers = () => {
     while (uiControllers.length > 0) uiControllers.pop()?.destroy?.();
@@ -560,9 +563,4 @@ function getTargetMiddlewareFilename(rulesDir?: string, name?: string): string {
     slug = `mw-${slug}`;
   }
   return dir ? `${dir}/${slug}.yml` : `${slug}.yml`;
-}
-
-function escapeHtml(str: string): string {
-  if (!str) return '';
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
